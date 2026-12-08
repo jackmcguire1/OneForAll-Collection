@@ -4,7 +4,7 @@ Addons that extend [OneForAll - Forever](https://www.curseforge.com/wow/addons/o
 
 | Addon | What it does | CurseForge |
 |---|---|---|
-| [OneForAll - Target Finder](addons/OneForAll_TargetFinder) | Pick the mobs you're looking for; a macro and a button target them. One page in OneForAll's window. | *project to be created* |
+| [OneForAll - Target Finder](addons/OneForAll_TargetFinder) | Pick the mobs you're looking for; a macro and a button target them. A page and a settings page in OneForAll's window. | [1861650](https://www.curseforge.com/projects/1861650) |
 | OneForAll - Collections | *Planned:* guides to collectables, such as the Scarlet Banner. | *planned* |
 
 ## Layout

@@ -1,19 +1,21 @@
 local _, ns = ...
 
--- Where Target Finder's page lives. With OneForAll loaded, it is one card in the "3rd party
--- plugins" tab of its window (the finder with its settings underneath), and the find list is
--- an element on its info bar. This file is the only one that touches OneForAll, and only
--- through OneForAll_API (OneForAll's API.md); everything else of OneForAll's is private.
+-- Where Target Finder's pages live. With OneForAll loaded, they are two cards in the "3rd
+-- party plugins" tab of its window: the finder, and its settings drawn by OneForAll from
+-- rows in its own look. The find list is also an element on its info bar. This file is the
+-- only one that touches OneForAll, and only through OneForAll_API (OneForAll's API.md);
+-- everything else of OneForAll's is private.
 --
 -- OneForAll is an optional dependency: without it, the same page opens in a window of our own.
 
 local module = ns.finder
 
 local PAGE_KEY = "targetfinder_main"
+local SETTINGS_KEY = "targetfinder_settings"
 local INFOBAR_KEY = "targetfinder_list"
 local ADDON_TITLE = "OneForAll - Target Finder"
 local ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
-ns.PAGE_KEY, ns.INFOBAR_KEY = PAGE_KEY, INFOBAR_KEY
+ns.PAGE_KEY, ns.SETTINGS_KEY, ns.INFOBAR_KEY = PAGE_KEY, SETTINGS_KEY, INFOBAR_KEY
 
 -- OneForAll's API, or nil without OneForAll (or one too old to have it).
 local function API()
@@ -24,7 +26,90 @@ local function API()
   end
 end
 
-local hosted = false -- whether the page is registered with OneForAll
+local hosted = false -- whether the pages are registered with OneForAll
+
+---------------------------------------------------------------------------
+-- The settings page, as rows OneForAll draws in its own look
+---------------------------------------------------------------------------
+
+local function Toggle(key, label, desc, tooltip, after, extra)
+  local row = { type = "toggle", label = label, desc = desc, tooltip = tooltip,
+    get = function() return module.db[key] and true or false end,
+    set = function(value)
+      module.db[key] = value and true or false
+      if after then after() end
+    end }
+  for k, v in pairs(extra or {}) do row[k] = v end
+  return row
+end
+
+local function UpdateUI()
+  if module.UpdateUI then module.UpdateUI() end
+end
+
+local function Changed()
+  module:Changed()
+end
+
+local function Active()
+  return module.active and true or false
+end
+
+-- The rows of the settings page. A function, so the tests can read them too.
+function ns.SettingsRows()
+  local markers = {}
+  for i, marker in ipairs(module.MARKERS or {}) do markers[i] = { marker.key, marker.name } end
+  local live = { enabled = Active, indent = true }
+  return {
+    { type = "heading", text = "Target Finder" },
+    { type = "text", text = "Target Finder keeps the " .. module.MACRO_NAME .. " macro pointed at the mobs on "
+      .. "your find list. Put the macro on an action bar, or use the floating target button: click it to "
+      .. "target, right-click it to open Target Finder, and shift-click it for the nearest vendor or trainer. "
+      .. "Type /tf help for every command." },
+    Toggle("enabled", "Enable Target Finder", "The macro, the button and everything below.",
+      "Unchecked, the macro is left as it is and nothing else of Target Finder shows.", ns.Refresh),
+    { type = "button", label = "Find mobs", desc = "Search for mobs and build your find list.",
+      text = "Open Target Finder", enabled = Active, onClick = function() ns.OpenPage() end },
+
+    { type = "heading", text = "Targeting" },
+    { type = "dropdown", label = "Mark the mob with", desc = "The raid marker the macro puts on the mob it finds.",
+      values = markers, enabled = Active, indent = true,
+      get = function() return module.db.marker end,
+      set = function(value)
+        module.db.marker = value
+        Changed()
+      end },
+    Toggle("allowDead", "Include dead mobs", "The macro targets corpses too, for skinning or looting.",
+      nil, Changed, live),
+    Toggle("unmarkTagged", "Unmark mobs tagged by another player",
+      "The marker comes back off a mob someone else has tagged.",
+      "The macro can't skip tagged mobs, so you move on yourself; "
+        .. "the marker only stays on mobs you can get credit for.",
+      nil, live),
+
+    { type = "heading", text = "Floating target button" },
+    Toggle("showButton", "Show the floating target button", "Click to target, right-click to open Target Finder.",
+      "Shift-click finds the nearest vendor, trainer and so on. Shift-drag moves it.", UpdateUI, live),
+    Toggle("keepButton", "Keep it when there's nothing to find", "Otherwise it shows only while your list has mobs.",
+      nil, UpdateUI, { indent = true, enabled = function() return Active() and module.db.showButton end }),
+    { type = "button", label = "Can't find the button?", desc = "Turns it on and puts it in the middle of your screen.",
+      tooltip = "Shift-drag it where you want it afterwards. /tf button does the same.",
+      text = "Show the button", enabled = Active, indent = true,
+      onClick = function() if module.ShowButton then module.ShowButton() end end },
+
+    { type = "heading", text = "Display" },
+    Toggle("tooltip", "Show on mob tooltips", "Hovering a mob on your find list says so.", nil, nil, live),
+    Toggle("targetButton", "Show a Find button on the target frame", nil, nil, UpdateUI, live),
+    Toggle("targetMenu", "Add Find to the target's right-click menu", nil, nil, nil, live),
+    Toggle("minimapPins", "Show spawn points on the minimap", "Where your mobs are known to spawn. Needs QuestieDB.",
+      "Drawn with the marker you picked. If none is in range, the nearest one sits on the rim to point the way.",
+      UpdateUI, live),
+
+    { type = "heading", text = "Sharing" },
+    Toggle("acceptShares", "Accept find lists shared by other players", "You're always asked first.",
+      "Turn this off to ignore them. Lists from CrazyJackUtils players work too.", nil, live),
+  }
+end
 
 -- The info bar element: the mob being found, and a menu for the list.
 function ns.InfoBarText()
@@ -75,7 +160,7 @@ local function Window()
   local content = CreateFrame("Frame", nil, window)
   content:SetPoint("TOPLEFT", 0, -24)
   content:SetPoint("BOTTOMRIGHT")
-  ns.BuildPage(content)
+  ns.BuildPage(content, true)
   return window
 end
 
@@ -91,10 +176,12 @@ function ns.OpenPage()
   end
 end
 
--- The settings are on the same page, under the finder: open it scrolled down to them.
 function ns.OpenSettings()
-  if ns.ShowSettings then ns.ShowSettings() end
-  ns.OpenPage()
+  if hosted then
+    API().OpenPanel(SETTINGS_KEY)
+  else
+    Window():Show() -- the stand-alone window has the settings beside the finder
+  end
 end
 
 -- /tf, and the floating button's right-click: open the page, or close it if it's up.
@@ -109,8 +196,9 @@ function module.ToggleWindow()
   end
 end
 
--- Target Finder was turned on or off (the page's switch, or /tf on|off).
+-- Target Finder was turned on or off (a settings switch, or /tf on|off).
 function ns.SettingsChanged()
+  if hosted then API().RefreshPanel(SETTINGS_KEY) end
   if ns.RefreshPage then ns.RefreshPage() end
 end
 
@@ -136,14 +224,21 @@ function ns.InitHost()
   end
   local ok, why = api.RegisterPanel({
     addon = ADDON_TITLE, key = PAGE_KEY, label = "Target Finder", icon = ICON,
-    desc = "Pick the mobs to find; the " .. module.MACRO_NAME .. " macro targets them. Settings underneath.",
-    create = function(panel) ns.BuildPage(panel) end,
+    desc = "Pick the mobs to find; the " .. module.MACRO_NAME .. " macro and the target button target them.",
+    create = function(panel) ns.BuildPage(panel, false) end,
   })
   if not ok then
     ns.Print("OneForAll wouldn't take the Target Finder page (%s) - using a window of our own", tostring(why))
     return
   end
   hosted = true
+  ok, why = api.RegisterPanel({
+    addon = ADDON_TITLE, key = SETTINGS_KEY, label = "Target Finder settings",
+    icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    desc = "The raid marker, the target button, tooltips, minimap pins and sharing.",
+    settings = ns.SettingsRows(),
+  })
+  if not ok then ns.Print("OneForAll wouldn't take the settings page: %s", tostring(why)) end
   if api.RegisterInfoBarElement then
     ok, why = api.RegisterInfoBarElement({
       addon = ADDON_TITLE, key = INFOBAR_KEY, label = "Target Finder", icon = ICON,

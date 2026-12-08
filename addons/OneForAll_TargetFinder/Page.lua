@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- Target Finder's page: search, the find list and what to pick from, with the settings
--- underneath, in one column centred on the page. It is built into the panel OneForAll hands
--- over (Host.lua), so it is one card in OneForAll's window; without OneForAll, into a window
--- of our own. The page scrolls when it's taller than the space it's given.
+-- Target Finder's page: a short guide, then the search and your find list beside what to
+-- pick from. It is built into the panel OneForAll hands over (Host.lua), with the settings
+-- on a second page that OneForAll draws in its own look. Without OneForAll it is built into
+-- a window of our own, with the settings drawn beside it.
 --
 -- The magnifying glasses that target one mob are secure buttons, and a frame holding
 -- secure buttons can't be shown, hidden or moved in combat. OneForAll's window must stay
@@ -11,15 +11,20 @@ local _, ns = ...
 
 local module = ns.finder
 local MAX_TARGETS = 5
-local LIST_ROWS = 10
+local LIST_ROWS = 16
 local SEARCH_LIMIT = 40
 local ROW_HEIGHT = 20
-local COLUMN = 280        -- the width of the column the finder and the settings share
-local FINDER_HEIGHT = 470 -- down to the foot of the macro, share and clear buttons
-local OFF_HEIGHT = 32     -- the note standing in for the finder while Target Finder is off
-local TOP_PAD = 12
-local GAP = 24            -- between the finder and the settings
-local SCROLL_MARGIN = 26  -- either side of the column's view, so the scroll bar fits and it stays centred
+-- Two columns side by side, so the page fits OneForAll's plugin area (about 830 x 535 at its
+-- smallest window) without scrolling: the search and your find list on the left, what to
+-- pick from on the right.
+local LEFT_W = 300
+local RIGHT_W = 360
+local COLUMN_GAP = 40
+local FINDER_W = LEFT_W + COLUMN_GAP + RIGHT_W
+local FINDER_H = 32 + 16 + LIST_ROWS * ROW_HEIGHT + 20 -- the right column, the taller one
+local PAD = 16           -- around the page
+local GUIDE_GAP = 14     -- between the guide and the columns
+local SETTINGS_W = 260   -- the stand-alone window's settings column
 
 local function Label(parent, text, template)
   local fs = parent:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
@@ -39,19 +44,8 @@ local function Tip(frame, title, text)
 end
 
 local page            -- the frame the page is built in, once built
-local viewport        -- the scroll frame the page is drawn in
 local targetRows = {}
 local Refresh         -- redraws the page; nil until it's built
-
--- Whether a row is inside the scrolled view. The glasses aren't clipped by the scroll frame
--- (they belong to UIParent), so one over a row scrolled out of sight must be hidden.
-local function InView(row)
-  if not viewport then return true end
-  local top, bottom = row:GetTop(), row:GetBottom()
-  local viewTop, viewBottom = viewport:GetTop(), viewport:GetBottom()
-  return top ~= nil and bottom ~= nil and viewTop ~= nil and viewBottom ~= nil
-    and top <= viewTop + 1 and bottom >= viewBottom - 1
-end
 
 ---------------------------------------------------------------------------
 -- Magnifying glasses: one secure button per row of the find list
@@ -89,7 +83,7 @@ local function PlaceFindButtons(hide)
   if InCombatLockdown() then return end
   for i, find in ipairs(findButtons) do
     local row = targetRows[i]
-    local name = not hide and page and page:IsVisible() and row and row:IsVisible() and InView(row) and row.name
+    local name = not hide and page and page:IsVisible() and row and row:IsVisible() and row.name
     local right, top = row and row:GetRight(), row and row:GetTop()
     if name and right and top then
       -- The page may be scaled differently from UIParent (OneForAll's window has its own scale).
@@ -125,17 +119,19 @@ end)
 ---------------------------------------------------------------------------
 
 local function BuildFinder(parent)
-  local width = COLUMN
-  Label(parent, "Type a mob's name. Enter: find it  Shift+Enter: add it", "GameFontDisableSmall")
-    :SetPoint("TOPLEFT", 0, -4)
+  local width = LEFT_W
+  Label(parent, "Search", "GameFontNormal"):SetPoint("TOPLEFT", 0, 0)
+  local typeHint = Label(parent, "type a name, press Enter", "GameFontDisableSmall")
+  typeHint:SetPoint("TOPRIGHT", parent, "TOPLEFT", LEFT_W, -2)
 
   local search = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
   search:SetSize(width - 12, 20)
-  search:SetPoint("TOPLEFT", 6, -18)
+  search:SetPoint("TOPLEFT", 6, -16)
   search:SetAutoFocus(false)
 
-  Label(parent, "Finding", "GameFontNormal"):SetPoint("TOPLEFT", 0, -48)
-  local emptyNote = Label(parent, "Nothing yet.", "GameFontDisable")
+  Label(parent, "Your find list", "GameFontNormal"):SetPoint("TOPLEFT", 0, -48)
+  local emptyNote = Label(parent, "Empty. Search for a mob, or pick one on the right.", "GameFontDisable")
+  emptyNote:SetWidth(width)
   emptyNote:SetPoint("TOPLEFT", 0, -68)
 
   for i = 1, MAX_TARGETS do
@@ -182,19 +178,21 @@ local function BuildFinder(parent)
   local overflowNote = Label(parent, "", "GameFontDisableSmall")
   overflowNote:SetPoint("TOPLEFT", 0, -68 - MAX_TARGETS * ROW_HEIGHT)
 
-  -- Your quests, history, recently seen mobs and the nearest services as sections that
-  -- open and close, or the search results while something is typed. Scrolls with the wheel.
-  local listTop = -88 - MAX_TARGETS * ROW_HEIGHT
+  -- The right column: your quests, history, recently seen mobs and the nearest services as
+  -- sections that open and close, or the search results while something is typed.
+  -- Scrolls with the mouse wheel.
+  local rightX = LEFT_W + COLUMN_GAP
+  width = RIGHT_W
   local listTitle = Label(parent, "", "GameFontNormal")
-  listTitle:SetPoint("TOPLEFT", 0, listTop)
+  listTitle:SetPoint("TOPLEFT", rightX, 0)
   local listHint = Label(parent, "", "GameFontDisableSmall")
-  listHint:SetPoint("TOPLEFT", 0, listTop - 16)
+  listHint:SetPoint("TOPLEFT", rightX, -16)
   listHint:SetWidth(width)
   listHint:SetWordWrap(false)
 
   local list = CreateFrame("Frame", nil, parent)
   list:SetSize(width, LIST_ROWS * ROW_HEIGHT)
-  list:SetPoint("TOPLEFT", 0, listTop - 32)
+  list:SetPoint("TOPLEFT", rightX, -32)
   list:EnableMouseWheel(true)
 
   local entries, offset = {}, 0
@@ -289,17 +287,17 @@ local function BuildFinder(parent)
       end
     end
     local below = #entries - offset - LIST_ROWS
-    moreNote:SetText(below > 0 and ("%d more - scroll down"):format(below) or "")
+    moreNote:SetText(below > 0 and ("%d more - scroll with the mouse wheel"):format(below) or "")
     listTitle:SetText(searching and "Search results" or "Pick from")
-    listHint:SetText(searching and "Click to find, shift-click to add."
-      or "Click a mob. Shift-click a quest: all its mobs.")
+    listHint:SetText(searching and "Click to find only this mob. Shift-click to add it."
+      or "Click a heading to open it. Shift-click a quest to find all its mobs.")
 
     local state = module:DatabaseState()
     local hint = "No known mob matches. Enter uses the name anyway."
     if state == "loading" then
       hint = "Loading mob names..."
     elseif not searching then
-      hint = "Your quests' mobs, and mobs you see, appear here."
+      hint = "Your quests' mobs, the mobs you've looked for and the mobs you see will appear here."
     elseif state == "missing" then
       hint = "No mob you've seen matches. Enter uses the name anyway.\n\n"
         .. "Install the QuestieDB addon to search every mob."
@@ -312,10 +310,10 @@ local function BuildFinder(parent)
     RefreshList()
   end)
 
-  -- The macro, sharing and clearing, under the list.
+  -- The macro, sharing and clearing, under the find list.
   local macroButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   macroButton:SetSize(110, 22)
-  macroButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -20)
+  macroButton:SetPoint("TOPLEFT", 0, -92 - MAX_TARGETS * ROW_HEIGHT)
   macroButton:SetText("Pick up macro")
   macroButton:SetScript("OnClick", function()
     if InCombatLockdown() then
@@ -339,7 +337,7 @@ local function BuildFinder(parent)
 
   local clearButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   clearButton:SetSize(70, 22)
-  clearButton:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", 0, -20)
+  clearButton:SetPoint("TOPLEFT", LEFT_W - 70, -92 - MAX_TARGETS * ROW_HEIGHT)
   clearButton:SetText("Clear")
   clearButton:SetScript("OnClick", function() module:SetTargets({}) end)
 
@@ -378,7 +376,7 @@ local function BuildFinder(parent)
 end
 
 ---------------------------------------------------------------------------
--- The settings, under the finder: what was CrazyJackUtils' options panel and the window's foot
+-- The settings, for the stand-alone window only: in OneForAll they are rows it draws itself
 ---------------------------------------------------------------------------
 
 local function Active()
@@ -507,83 +505,61 @@ end
 -- The page
 ---------------------------------------------------------------------------
 
--- The size of the stand-alone window's page: the column, with room for the scroll bar.
-ns.STANDALONE_WIDTH = COLUMN + 2 * SCROLL_MARGIN + 16
+-- How it works, in two lines over the columns.
+local GUIDE = "|cffffd100How it works:|r put mobs on your find list, then press the %s macro or the "
+  .. "floating target button to target the nearest one.\n"
+  .. "|cffffd100Click|r a mob to find just that one, or |cffffd100shift-click|r it to add it to your list."
+
+-- The size of the stand-alone window's page: the finder, with the settings beside it.
+ns.STANDALONE_WIDTH = PAD + FINDER_W + COLUMN_GAP + SETTINGS_W + PAD
 ns.STANDALONE_HEIGHT = 560
 
-local settingsTop = 0       -- how far down the content the settings start
-local wantSettings = false  -- scroll to the settings once the page is up
-local ScrollToSettings      -- set once the page is built
-
--- Builds the page into `parent`. Called once, by Host.lua: into OneForAll's panel, or the
--- stand-alone window. The finder, then the settings, in one column centred in a scroll frame.
-function ns.BuildPage(parent)
+-- Builds the page into `parent`. Called once, by Host.lua. In OneForAll the settings are a
+-- page of their own, drawn by OneForAll from rows (Host.lua), so `withSettings` is only set
+-- for the stand-alone window, which draws them itself to the right of the finder.
+function ns.BuildPage(parent, withSettings)
   page = parent
-  local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
-  -- The same margin both sides, so the column centred in the view is centred on the page.
-  scroll:SetPoint("TOPLEFT", SCROLL_MARGIN, -4)
-  scroll:SetPoint("BOTTOMRIGHT", -SCROLL_MARGIN, 4)
-  viewport = scroll
-  local content = CreateFrame("Frame", nil, scroll)
-  content:SetSize(COLUMN, 1)
-  scroll:SetScrollChild(content)
-  -- As wide as the view, so the column can centre in it.
-  local function FitWidth()
-    content:SetWidth(math.max(scroll:GetWidth() or 0, COLUMN))
-  end
-  scroll:HookScript("OnSizeChanged", FitWidth)
-  scroll:HookScript("OnVerticalScroll", function() ns.Safe("finder page buttons", PlaceFindButtons) end)
+  -- Everything hangs off one block centred at the top, so the page sits in the middle of
+  -- whatever width it's given.
+  local block = CreateFrame("Frame", nil, parent)
+  local blockW = FINDER_W + (withSettings and COLUMN_GAP + SETTINGS_W or 0)
+  block:SetSize(blockW, 1)
+  block:SetPoint("TOP", 0, -PAD)
 
-  -- How it works, above the finder: what to do on this page, and what to press after.
-  local intro = Label(content, ("|cffffd100How it works|r\n"
-    .. "1. Add the mobs you're after: type a name and press Enter, or click one under Pick from. "
-    .. "A click or Enter replaces your list; shift-click or Shift+Enter adds to it.\n"
-    .. "2. Press the floating target button, or the %s macro (Pick up macro puts it on a bar). "
-    .. "It targets the nearest mob on your list and marks it.\n"
-    .. "3. Shift-click the button for the nearest vendor, trainer and so on; right-click it to come back here.\n"
-    .. "No button? Show the target button, under Settings below."):format(module.MACRO_NAME),
-    "GameFontHighlightSmall")
-  intro:SetPoint("TOP", 0, -TOP_PAD)
-  intro:SetWidth(COLUMN)
-  intro:SetSpacing(2)
+  local guide = Label(block, GUIDE:format(module.MACRO_NAME), "GameFontHighlightSmall")
+  guide:SetPoint("TOPLEFT")
+  guide:SetWidth(FINDER_W)
+  guide:SetSpacing(3)
 
-  local finder = CreateFrame("Frame", nil, content)
-  finder:SetSize(COLUMN, FINDER_HEIGHT)
+  local finder = CreateFrame("Frame", nil, block)
+  finder:SetSize(FINDER_W, FINDER_H)
   local RefreshFinder = BuildFinder(finder)
 
-  -- Shown in the finder's place while Target Finder is off; the switch is just below it.
-  local offNote = Label(content, "Target Finder is off. Tick Enable Target Finder below, or type /tf on.",
-    "GameFontDisable")
-  offNote:SetWidth(COLUMN)
+  -- Shown in the finder's place while Target Finder is off.
+  local offNote = Label(block, withSettings and "Target Finder is off. Tick Enable Target Finder, or type /tf on."
+    or "Target Finder is off. Turn it on in Target Finder settings, or type /tf on.", "GameFontDisable")
+  offNote:SetWidth(FINDER_W)
 
-  local settings = CreateFrame("Frame", nil, content)
-  local RefreshSettings, settingsHeight = BuildSettings(settings, COLUMN)
-  settings:SetSize(COLUMN, settingsHeight)
-
-  -- The settings sit right under the finder, or under the note while it's off, so the
-  -- switch to turn it back on is never a long scroll away.
-  local function Layout()
-    local finderTop = TOP_PAD + math.ceil(intro:GetStringHeight() or 0) + GAP
-    finder:ClearAllPoints()
-    finder:SetPoint("TOP", 0, -finderTop)
-    offNote:ClearAllPoints()
-    offNote:SetPoint("TOP", 0, -finderTop - 4)
-    settingsTop = finderTop + (module.active and FINDER_HEIGHT or OFF_HEIGHT) + GAP
-    settings:ClearAllPoints()
-    settings:SetPoint("TOP", 0, -settingsTop)
-    content:SetHeight(settingsTop + settingsHeight + TOP_PAD)
+  local RefreshSettings = function() end
+  if withSettings then
+    local settings = CreateFrame("Frame", nil, block)
+    settings:SetSize(SETTINGS_W, FINDER_H)
+    settings:SetPoint("TOPLEFT", FINDER_W + COLUMN_GAP, 0)
+    RefreshSettings = BuildSettings(settings, SETTINGS_W)
   end
 
-  function ScrollToSettings()
-    wantSettings = false
-    local range = scroll:GetVerticalScrollRange() or 0
-    scroll:SetVerticalScroll(math.max(0, math.min(settingsTop - TOP_PAD, range)))
+  local function Layout()
+    local top = math.ceil(guide:GetStringHeight() or 0) + GUIDE_GAP
+    finder:ClearAllPoints()
+    finder:SetPoint("TOPLEFT", 0, -top)
+    offNote:ClearAllPoints()
+    offNote:SetPoint("TOPLEFT", 0, -top)
   end
 
   function Refresh()
+    Layout()
     finder:SetShown(module.active)
     offNote:SetShown(not module.active)
-    Layout()
     RefreshSettings()
     if module.active then RefreshFinder() end
     PlaceFindButtons()
@@ -591,14 +567,10 @@ function ns.BuildPage(parent)
 
   parent:HookScript("OnShow", function()
     module:LoadDatabase()
-    FitWidth()
     ns.Safe("finder page", Refresh)
     follower:Show()
-    -- The rows have no position (and the scroll frame no range) until drawn once.
-    C_Timer.After(0, function()
-      if wantSettings then ns.Safe("finder page settings", ScrollToSettings) end
-      ns.Safe("finder page buttons", PlaceFindButtons)
-    end)
+    -- The rows have no position until the page has been drawn once.
+    C_Timer.After(0, function() ns.Safe("finder page buttons", PlaceFindButtons) end)
   end)
   parent:HookScript("OnHide", function()
     follower:Hide()
@@ -606,7 +578,6 @@ function ns.BuildPage(parent)
   end)
   if parent:IsVisible() then
     module:LoadDatabase()
-    FitWidth()
     Refresh()
     follower:Show()
   end
@@ -619,10 +590,4 @@ end
 
 function ns.PageShown()
   return page ~= nil and page:IsVisible()
-end
-
--- Scrolls the page down to the settings: now if it's up, or as soon as it opens.
-function ns.ShowSettings()
-  wantSettings = true
-  if ScrollToSettings and page and page:IsVisible() then ns.Safe("finder page settings", ScrollToSettings) end
 end

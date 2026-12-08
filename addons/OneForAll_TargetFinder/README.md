@@ -1,6 +1,6 @@
 # OneForAll - Target Finder
 
-Target Finder from [CrazyJackUtils](https://github.com/jackmcguire1/CrazyJackUtils), as an extension of OneForAll - Forever. The logic is CrazyJackUtils' (`Finder.lua`, and its tests); what's new is where it shows: one page in OneForAll's window through `OneForAll_API` (the finder, with its settings underneath), and an info bar element.
+Target Finder from [CrazyJackUtils](https://github.com/jackmcguire1/CrazyJackUtils), as an extension of OneForAll - Forever. The logic is CrazyJackUtils' (`Finder.lua`, and its tests); what's new is where it shows: a page and a settings page in OneForAll's window through `OneForAll_API`, and an info bar element.
 
 `DESCRIPTION.md` is the CurseForge page, `CHANGELOG.md` the notes for the version being released.
 
@@ -12,13 +12,14 @@ Target Finder from [CrazyJackUtils](https://github.com/jackmcguire1/CrazyJackUti
 | `Finder.lua` | Everything the finder decides: the macro, the list, search, quests, QuestieDB, services, pins, sharing, `/tf` | yes |
 | `FinderUI.lua` | The floating secure button and its services menu, the target frame's button and menu, tooltips, minimap and world map pins, the share prompt | no |
 | `Page.lua` | The page, one centred column in a scroll frame: how it works, search, the find list, what to pick from, then the settings. The magnifying glasses are secure buttons on `UIParent` laid over it, hidden while their row is scrolled out of view | no |
-| `Host.lua` | The only file that touches OneForAll: `RegisterPanel` (the page), `RegisterInfoBarElement`, `OpenPanel`. Without OneForAll, a window of its own | registration and the info bar, against a fake API |
+| `Host.lua` | The only file that touches OneForAll: `RegisterPanel` (the page, and the settings as rows OneForAll draws), `RegisterInfoBarElement`, `OpenPanel`. Without OneForAll, a window of its own | registration, the settings rows and the info bar, against a fake API that applies API.md's limits |
 
 ## OneForAll's API
 
 OneForAll 6.10.0 added `OneForAll_API`; its `API.md` ships in OneForAll's addon folder and is the only part of OneForAll to rely on. What this addon uses:
 
-- `RegisterPanel({ create = ... })` for the page, settings included: one card, so the plugins tab isn't crowded. `OpenPanel` for `/tf`.
+- `RegisterPanel({ create = ... })` for the finder page: two columns sized to fit OneForAll's plugin area (about 830 x 535 at its smallest window) without scrolling. API.md gives plugins no widgets for a page of their own, so this one is drawn with the game's own templates.
+- `RegisterPanel({ settings = rows })` for the settings: OneForAll draws the switches, drop-down and buttons in its own look. `RefreshPanel` when `/tf on|off` changes a setting outside the page, `OpenPanel` for `/tf` and the info bar.
 - `RegisterInfoBarElement` and `RefreshInfoBarElement` for the find list on the info bar.
 - `IsWindowShown` and `ToggleWindow`, so `/tf` closes the window when the page is already up.
 
@@ -27,7 +28,7 @@ API.md's rules that shape the code:
 - **OneForAll is optional** (`## OptionalDeps`), and the addon must work with it off: `Host.lua` falls back to its own window.
 - **No secure frames on the page.** OneForAll's window opens in combat. The magnifying glasses stay children of `UIParent`, placed over the rows and hidden in combat, as in CrazyJackUtils.
 - **Don't anchor to OneForAll's frames.** The glasses are placed by screen position and follow the page while it's open.
-- **Settings stay in our own SavedVariables** (`OneForAllTargetFinderDB`); the page's checkboxes read and write them.
+- **Settings stay in our own SavedVariables** (`OneForAllTargetFinderDB`); the rows only `get` and `set` them.
 
 ## Differences from CrazyJackUtils
 
