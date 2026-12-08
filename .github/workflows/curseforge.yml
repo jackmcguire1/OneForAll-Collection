@@ -1,0 +1,85 @@
+name: CurseForge
+
+# Uploads the zip attached to a published GitHub release to that addon's own CurseForge
+# project, so CurseForge gets the exact file production.yml built and checked. The tag
+# (<addon>-v<version>) says which addon; its TOC's `## X-Curse-Project-ID` says which project.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload, e.g. OneForAll_TargetFinder-v2026.50.1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Upload to CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          addon="${TAG%-v*}"
+          version="${TAG##*-v}"
+          toc="addons/$addon/$addon.toc"
+          if [ "$addon" = "$TAG" ] || [ ! -f "$toc" ]; then
+            echo "::error::$TAG isn't <addon>-v<version> for an addon under addons/"
+            exit 1
+          fi
+
+          project_id=$(sed -n 's/^## X-Curse-Project-ID: *//p' "$toc" | tr -d '\r ')
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$project_id" ]; then
+            echo "::notice::CF_API_TOKEN secret or $addon's X-Curse-Project-ID not set, skipping upload"
+            exit 0
+          fi
+
+          # Interface 16001 is game version 1.60.1. 88568 is CurseForge's
+          # game version type for WoW Forever.
+          interface=$(sed -n 's/^## Interface: *//p' "$toc" | tr -d '\r')
+          game_version="${interface:0:1}.$((10#${interface:1:2})).$((10#${interface:3:2}))"
+          version_id=$(curl -fsS -H "x-api-token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/wow/versions \
+            | jq -r --arg v "$game_version" '[.[] | select(.gameVersionTypeID == 88568 and .name == $v)][0].id // empty')
+          if [ -z "$version_id" ]; then
+            echo "::error::CurseForge has no WoW Forever game version $game_version"
+            exit 1
+          fi
+
+          zip="$addon-v$version.zip"
+          gh release download "$TAG" --pattern "$zip"
+          release_type=$(gh release view "$TAG" --json isPrerelease --jq 'if .isPrerelease then "beta" else "release" end')
+
+          # Each addon on CurseForge says it needs OneForAll, where it does.
+          relations=$(sed -n 's/^## X-Curse-Relations: *//p' "$toc" | tr -d '\r')
+          jq -n --arg name "v$version" --argjson version "$version_id" --arg type "$release_type" \
+            --rawfile changelog "addons/$addon/CHANGELOG.md" --arg relations "$relations" \
+            '{displayName: $name, gameVersions: [$version], releaseType: $type,
+              changelog: $changelog, changelogType: "markdown"}
+             + (if $relations == "" then {} else {relations: {projects: [$relations | split(",")[]
+                | split(":") | {slug: .[0], type: .[1]}]}} end)' > metadata.json
+          cat metadata.json
+
+          echo "Uploading $zip ($game_version, $release_type) to CurseForge project $project_id"
+          status=$(curl -sS --retry 3 --retry-delay 10 -o response.json -w '%{http_code}' \
+            -H "x-api-token: $CF_API_TOKEN" \
+            -F "metadata=<metadata.json" \
+            -F "file=@$zip" \
+            "https://wow.curseforge.com/api/projects/$project_id/upload-file")
+          cat response.json; echo
+          if [ "$status" != 200 ]; then
+            echo "::error::CurseForge upload failed (HTTP $status)"
+            exit 1
+          fi

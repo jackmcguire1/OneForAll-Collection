@@ -1,0 +1,56 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.1",
+  "runtime.builtin": {
+    "basic": "disable",
+    "debug": "disable",
+    "io": "disable",
+    "math": "disable",
+    "os": "disable",
+    "package": "disable",
+    "string": "disable",
+    "table": "disable",
+    "utf8": "disable"
+  },
+  "workspace.library": [
+    ".cache/wow-api/Annotations"
+  ],
+  "workspace.ignoreDir": [
+    ".cache",
+    ".luarocks",
+    ".venv",
+    "tools",
+    "spec",
+    "dist"
+  ],
+  "workspace.checkThirdParty": false,
+  "diagnostics.globals": [
+    "BINDING_HEADER_ONEFORALLTARGETFINDER",
+    "BINDING_NAME_ONEFORALLTARGETFINDER_FIND_HOVER",
+    "OneForAllTargetFinderDB",
+    "OneForAllTargetFinder_FindHover",
+    "SLASH_ONEFORALLTARGETFINDER1",
+    "SLASH_ONEFORALLTARGETFINDER2",
+    "SLASH_ONEFORALLTARGETFINDER3",
+    "OneForAll_API",
+    "CrazyJackUtilsDB",
+    "InterfaceOptions_AddCategory",
+    "ItemDB",
+    "LibQuestieDB",
+    "ToggleWorldMap",
+    "WorldMapFrame",
+    "NpcDB",
+    "QuestDB",
+    "InterfaceOptionsFrame_OpenToCategory",
+    "Settings",
+    "SlashCmdList",
+    "StaticPopupDialogs",
+    "StaticPopup_Hide",
+    "StaticPopup_Show",
+    "ACCEPT",
+    "DECLINE",
+    "TargetFrame",
+    "TooltipDataProcessor",
+    "UISpecialFrames"
+  ]
+}

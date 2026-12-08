@@ -1,0 +1,9 @@
+[project]
+name = "oneforall-collection-tools"
+version = "0.1.0"
+description = "Build tooling for the OneForAll Collection WoW addons"
+requires-python = ">=3.15"
+dependencies = []
+
+[tool.uv]
+package = false

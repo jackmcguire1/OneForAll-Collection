@@ -1,0 +1,111 @@
+# Lint, test and build, in one place so the development and production workflows
+# cannot drift apart. Called, never triggered directly.
+#
+# Every folder under addons/ with a TOC of its own name is an addon. `addons` lists them
+# (tools/build.py --matrix), and `build` zips each one in its own matrix job, so adding an
+# addon needs no change here.
+name: Checks
+
+on:
+  workflow_call:
+    outputs:
+      addons:
+        description: The addons as a JSON list of { name, title, version, tag }
+        value: ${{ jobs.addons.outputs.matrix }}
+
+permissions:
+  contents: read
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  addons:
+    runs-on: ubuntu-latest
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: uv
+          cache_key_prefix: mise-build
+
+      - name: List addons
+        id: list
+        run: |
+          set -euo pipefail
+          matrix=$(uv run tools/build.py --matrix)
+          echo "$matrix" | jq .
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  # Lua is shared tooling: one lint and test run covers every addon.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # mise compiles Lua 5.1 from source, which needs the readline headers.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y libreadline-dev
+
+      - name: Set up mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: lua lua-language-server actionlint
+          cache_key_prefix: mise-lint
+
+      - name: Cache luacheck, busted and WoW API annotations
+        uses: actions/cache@v6
+        with:
+          path: |
+            .luarocks
+            .cache/wow-api
+          key: lint-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+
+      - name: Setup
+        run: mise run setup
+
+      - name: Lint
+        run: mise run lint
+
+      - name: Test
+        run: mise run test
+
+  build:
+    needs: addons
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: ${{ fromJSON(needs.addons.outputs.matrix) }}
+    name: build (${{ matrix.addon.name }})
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up mise
+        uses: jdx/mise-action@v5
+        with:
+          install_args: uv
+          cache_key_prefix: mise-build
+
+      # Fails if the TOC and the addon's Lua files don't match.
+      - name: Build
+        run: uv run tools/build.py --addon "${{ matrix.addon.name }}" --zip
+
+      - name: Upload zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.addon.name }}
+          path: dist/${{ matrix.addon.name }}.zip

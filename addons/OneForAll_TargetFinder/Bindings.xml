@@ -1,0 +1,7 @@
+<Bindings>
+  <!-- Names shown in the key bindings menu are set in Finder.lua. -->
+  <Binding name="ONEFORALLTARGETFINDER_FIND_HOVER" header="ONEFORALLTARGETFINDER" category="ADDONS">
+    OneForAllTargetFinder_FindHover()
+  </Binding>
+  <Binding name="CLICK OneForAllTargetFinderButton:LeftButton" category="ADDONS"/>
+</Bindings>

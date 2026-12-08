@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: OneForAll - Target Finder
+## Notes: Pick the mobs you're looking for; a macro and a button target them. A page in OneForAll's window.
+## Author: Jack McGuire
+## Version: 2026.50.1
+## X-License: Apache-2.0
+## X-Curse-Project-ID: 1861650
+## X-Curse-Relations: oneforall-forever:optionalDependency
+## SavedVariables: OneForAllTargetFinderDB
+## OptionalDeps: OneForAll, QuestieDB, CrazyJackUtils
+## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
+
+# Core runs the feature; Finder is its logic and what the tests load.
+Core.lua
+Finder.lua
+
+# Frames. Host registers the pages with OneForAll (OneForAll_API) or makes a window of our own.
+FinderUI.lua
+Page.lua
+Host.lua

@@ -1,0 +1,70 @@
+name: Production
+
+# Pushing to main drafts a GitHub release for each addon whose TOC version isn't published
+# yet. Each addon is released on its own, tagged <addon>-v<version>, so bumping one addon's
+# version releases only that addon. Publishing a draft uploads it to CurseForge.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Releases must not be cancelled half-way, so a run in flight is left alone and
+# the next one queues behind it.
+concurrency:
+  group: production-${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  # The releases below wait on this, so a failure stops any draft being cut.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: ${{ fromJSON(needs.checks.outputs.addons) }}
+    name: release (${{ matrix.addon.name }})
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The exact zip the checks built and verified.
+      - name: Download zip
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.addon.name }}
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ADDON: ${{ matrix.addon.name }}
+          TITLE: ${{ matrix.addon.title }}
+          VERSION: ${{ matrix.addon.version }}
+          TAG: ${{ matrix.addon.tag }}
+        run: |
+          set -euo pipefail
+
+          if RELEASE_JSON=$(gh release view "$TAG" --json isDraft 2>/dev/null); then
+            if [ "$(echo "$RELEASE_JSON" | jq -r '.isDraft')" = "false" ]; then
+              echo "Published release already exists for $TAG, nothing to do"
+              exit 0
+            fi
+
+            echo "Replacing existing draft for $TAG"
+            gh release delete "$TAG" --yes
+          fi
+
+          mv "$ADDON.zip" "$ADDON-v$VERSION.zip"
+          gh release create "$TAG" "$ADDON-v$VERSION.zip" \
+            --draft \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE v$VERSION" \
+            --notes-file "addons/$ADDON/CHANGELOG.md"
