@@ -2,7 +2,7 @@
 ## Title: OneForAll - Target Finder
 ## Notes: Pick the mobs you're looking for; a macro and a button target them. A page in OneForAll's window.
 ## Author: Jack McGuire
-## Version: 2026.50.3
+## Version: 2026.50.4
 ## X-License: Apache-2.0
 ## X-Curse-Project-ID: 1861650
 ## X-Curse-Relations: oneforall-forever:optionalDependency

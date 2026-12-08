@@ -29,7 +29,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 1. Install OneForAll - Forever and OneForAll - Target Finder, and log in.
 2. Type `/tf`, or open OneForAll's **3rd party plugins** tab and pick **Target Finder**.
 3. Type a mob's name and press Enter, or open one of your quests and click a mob.
-4. Click **Pick up macro** and drop it on an action bar.
+4. Click **Show target button** and click the button to target. Or, in Target Finder settings, click **Pick up macro** and drop the `OFAFind` macro on an action bar.
 
 ## Commands
 

@@ -179,6 +179,18 @@ function module:Solo(name)
   return true
 end
 
+-- Puts the macro on the cursor, to drop on an action bar: made first if need be, since
+-- this is a player action. Returns false, after saying why, in combat.
+function module:PickUpMacro()
+  if InCombatLockdown() then
+    ns.Print("can't pick up the macro in combat")
+    return false
+  end
+  self:Sync(true)
+  PickupMacro(MACRO_NAME)
+  return true
+end
+
 -- Writes the macro. Macros can't be changed in combat, so that waits until it ends.
 -- create: make the macro if it doesn't exist. Never done at login, when the macro list
 -- may not have loaded and a second copy would be made.

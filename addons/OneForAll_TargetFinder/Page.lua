@@ -310,25 +310,21 @@ local function BuildFinder(parent)
     RefreshList()
   end)
 
-  -- The macro, sharing and clearing, under the find list.
-  local macroButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  macroButton:SetSize(110, 22)
-  macroButton:SetPoint("TOPLEFT", 0, -92 - MAX_TARGETS * ROW_HEIGHT)
-  macroButton:SetText("Pick up macro")
-  macroButton:SetScript("OnClick", function()
-    if InCombatLockdown() then
-      ns.Print("can't pick up the macro in combat")
-      return
-    end
-    module:Sync(true)
-    PickupMacro(module.MACRO_NAME)
-  end)
-  Tip(macroButton, module.MACRO_NAME .. " macro",
-    "Click, then drop it on an action bar. It always targets the mobs listed here.")
+  -- The target button, sharing and clearing, under the find list. The macro is picked up
+  -- from Target Finder settings; the button is what most players press.
+  local buttonButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  buttonButton:SetSize(130, 22)
+  buttonButton:SetPoint("TOPLEFT", 0, -92 - MAX_TARGETS * ROW_HEIGHT)
+  buttonButton:SetText("Show target button")
+  buttonButton:SetScript("OnClick", function() if module.ShowButton then module.ShowButton() end end)
+  Tip(buttonButton, "Show the target button",
+    "Turns on the floating target button and puts it in the middle of your screen. Click it to target "
+      .. "the nearest mob on your list, shift-click it for the nearest vendor or trainer, and shift-drag "
+      .. "it where you want it.")
 
   local shareButton = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   shareButton:SetSize(60, 22)
-  shareButton:SetPoint("LEFT", macroButton, "RIGHT", 6, 0)
+  shareButton:SetPoint("LEFT", buttonButton, "RIGHT", 6, 0)
   shareButton:SetText("Share")
   shareButton:SetScript("OnClick", function() ns.Safe("share find list", module.ShareWithTarget, module) end)
   Tip(shareButton, "Share your find list", "Sends it to your target if that's a player, otherwise to your "
@@ -340,6 +336,22 @@ local function BuildFinder(parent)
   clearButton:SetPoint("TOPLEFT", LEFT_W - 70, -92 - MAX_TARGETS * ROW_HEIGHT)
   clearButton:SetText("Clear")
   clearButton:SetScript("OnClick", function() module:SetTargets({}) end)
+
+  -- The same setting as "Show spawn points on the minimap" in the settings, kept to hand
+  -- here as it was in CrazyJackUtils' window.
+  local pins = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+  pins:SetSize(24, 24)
+  pins:SetPoint("TOPLEFT", -4, -122 - MAX_TARGETS * ROW_HEIGHT)
+  local pinsLabel = Label(pins, "Show spawn points on the minimap", "GameFontHighlightSmall")
+  pinsLabel:SetPoint("LEFT", pins, "RIGHT", 0, 1)
+  pins:SetScript("OnClick", function(self)
+    module.db.minimapPins = self:GetChecked() and true or false
+    module.UpdateUI()
+    if ns.SettingsChanged then ns.SettingsChanged() end -- the settings page shows it too
+  end)
+  Tip(pins, "Spawn points on the minimap",
+    "Shows where the mobs on your list are known to spawn, with the marker you picked. "
+      .. "If none is in range, the nearest one sits on the minimap's rim to point the way. Needs QuestieDB.")
 
   search:SetScript("OnTextChanged", function()
     offset = 0
@@ -370,6 +382,7 @@ local function BuildFinder(parent)
       end
     end
     emptyNote:SetShown(#db.targets == 0)
+    pins:SetChecked(db.minimapPins)
     overflowNote:SetText(used < #db.targets and ("Only the first %d fit in the macro."):format(used) or "")
     RefreshList()
   end

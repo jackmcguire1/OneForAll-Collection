@@ -79,6 +79,11 @@ function ns.SettingsRows()
         module.db.marker = value
         Changed()
       end },
+    { type = "button", label = "The " .. module.MACRO_NAME .. " macro",
+      desc = "Drop it on an action bar: it always targets the mobs on your list.",
+      tooltip = "The floating target button does the same, if you'd rather click.",
+      text = "Pick up macro", enabled = Active, indent = true,
+      onClick = function() module:PickUpMacro() end },
     Toggle("allowDead", "Include dead mobs", "The macro targets corpses too, for skinning or looting.",
       nil, Changed, live),
     Toggle("unmarkTagged", "Unmark mobs tagged by another player",

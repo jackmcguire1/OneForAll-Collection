@@ -81,6 +81,7 @@ end
 local function load(opts)
   opts = opts or {}
   local timers = {}
+  local picked = {}
   local api = opts.api == nil and FakeOneForAll() or opts.api or nil
   local w = wow.load({
     addon = "OneForAll_TargetFinder",
@@ -96,9 +97,11 @@ local function load(opts)
       C_ChatInfo = { RegisterAddonMessagePrefix = function() end },
       C_Timer = { After = function(_, fn) table.insert(timers, fn) end },
       C_QuestLog = {},
+      PickupMacro = function(name) table.insert(picked, name) end,
     },
   })
   w.api = api
+  w.picked = picked
   w.finder = w.ns.finder
   -- The page isn't built in tests; say whether it's "on screen", and note what's asked of it.
   w.pageShown = false
@@ -199,6 +202,20 @@ describe("with OneForAll", function()
       w:Tf("off")
       assert.same({ "targetfinder_settings" }, w.api.refreshed)
       assert.is_true(w.pageRefreshed > 0)
+    end)
+
+    it("picks up the macro from its button", function()
+      local w = load()
+      w:Row("The OFAFind macro").onClick()
+      assert.same({ "OFAFind" }, w.picked)
+    end)
+
+    it("won't pick up the macro in combat", function()
+      local w = load()
+      w.env.InCombatLockdown = function() return true end
+      w:Row("The OFAFind macro").onClick()
+      assert.same({}, w.picked)
+      assert.matches("in combat", w.printed[#w.printed], 1, true)
     end)
 
     it("opens the finder page from its button", function()
