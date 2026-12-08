@@ -18,6 +18,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **Spawn points on the minimap and world map.** Where your mobs are known to spawn, with the nearest one on the minimap's rim when none is in range. Needs QuestieDB.
 - **Share your list** with your party, raid or target. They're asked first. Works with CrazyJackUtils players too.
 - **On OneForAll's info bar.** Shows the mob you're finding; right-click to drop a mob or clear the list.
+- **Setup at a glance.** The finder page says whether the macro is on an action bar, which keys are bound and whether QuestieDB is installed, with a button to fix each.
 
 ## Requirements
 

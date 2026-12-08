@@ -75,6 +75,12 @@ read_globals = {
   "Menu",
   "Minimap",
   "UISpecialFrames",
+  "GetActionInfo",
+  "GetBindingKey",
+  "GetBindingText",
+  "KeyBindingFrame",
+  "KeyBindingFrame_LoadUI",
+  "ShowUIPanel",
   -- Other addons
   "OneForAll_API", -- OneForAll's public API (its API.md)
   "CrazyJackUtilsDB", -- read once, to bring a player's find list over

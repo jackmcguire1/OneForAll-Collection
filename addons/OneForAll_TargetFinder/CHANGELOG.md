@@ -1,6 +1,12 @@
-# OneForAll - Target Finder v2026.50.4
+# OneForAll - Target Finder v2026.50.5
+
+## New
+
+- **Setup, on the finder page.** Three lines under your find list say what's ready and what isn't, so it's clear why nothing gets targeted:
+  - whether the `OFAFind` macro is on an action bar, with **Pick up** to put it on your cursor;
+  - which keys are bound to targeting and to finding the mob under your cursor, with **Key Bindings** to set them;
+  - whether QuestieDB is installed, which the full mob search, nearest services and spawn points need.
 
 ## Changed
 
-- **Show target button, on the finder page.** The button under your find list now brings out the floating target button and puts it in the middle of your screen. **Pick up macro** has moved to Target Finder settings, under Targeting.
-- **The minimap switch on the finder page too.** **Show spawn points on the minimap** sits under the buttons, as it did in CrazyJackUtils' window. It's the same setting as the one in Target Finder settings: change either and both follow.
+- **The minimap switch lives in Target Finder settings only.** **Show spawn points on the minimap** is under Display there; it's no longer repeated on the finder page.

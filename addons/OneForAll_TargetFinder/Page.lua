@@ -33,6 +33,29 @@ local function Label(parent, text, template)
   return fs
 end
 
+local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
+local TODO = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t "
+
+-- The game's key bindings, open on the list where our two bindings are (AddOns).
+local function OpenKeyBindings()
+  if InCombatLockdown() then
+    ns.Print("can't open the key bindings in combat")
+    return
+  end
+  if Settings and Settings.OpenToCategory and Settings.KEYBINDINGS_CATEGORY_ID then
+    Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID)
+  elseif KeyBindingFrame_LoadUI then
+    KeyBindingFrame_LoadUI()
+    ShowUIPanel(KeyBindingFrame)
+  else
+    ns.Print("bind them under Options > Key Bindings > AddOns > OneForAll - Target Finder")
+  end
+end
+
+local function KeyText(key)
+  return GetBindingText and GetBindingText(key) or key
+end
+
 local function Tip(frame, title, text)
   frame:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -337,21 +360,37 @@ local function BuildFinder(parent)
   clearButton:SetText("Clear")
   clearButton:SetScript("OnClick", function() module:SetTargets({}) end)
 
-  -- The same setting as "Show spawn points on the minimap" in the settings, kept to hand
-  -- here as it was in CrazyJackUtils' window.
-  local pins = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-  pins:SetSize(24, 24)
-  pins:SetPoint("TOPLEFT", -4, -122 - MAX_TARGETS * ROW_HEIGHT)
-  local pinsLabel = Label(pins, "Show spawn points on the minimap", "GameFontHighlightSmall")
-  pinsLabel:SetPoint("LEFT", pins, "RIGHT", 0, 1)
-  pins:SetScript("OnClick", function(self)
-    module.db.minimapPins = self:GetChecked() and true or false
-    module.UpdateUI()
-    if ns.SettingsChanged then ns.SettingsChanged() end -- the settings page shows it too
-  end)
-  Tip(pins, "Spawn points on the minimap",
-    "Shows where the mobs on your list are known to spawn, with the marker you picked. "
-      .. "If none is in range, the nearest one sits on the minimap's rim to point the way. Needs QuestieDB.")
+  -- Setup: what, when it's missing, makes Target Finder seem not to work. A line each, with a
+  -- button to put it right where there's one to press.
+  local setupTop = -128 - MAX_TARGETS * ROW_HEIGHT
+  Label(parent, "Setup", "GameFontNormal"):SetPoint("TOPLEFT", 0, setupTop)
+  local FIX_W = 90
+  local function SetupLine(index, lineWidth)
+    local line = Label(parent, "", "GameFontHighlightSmall")
+    line:SetPoint("TOPLEFT", 0, setupTop - 20 - (index - 1) * 24)
+    line:SetWidth(lineWidth)
+    line:SetWordWrap(false)
+    return line
+  end
+  -- The button at the end of a line that puts it right.
+  local function FixButton(index, text, title, tooltip, onClick)
+    local fix = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    fix:SetSize(FIX_W, 20)
+    fix:SetPoint("TOPRIGHT", parent, "TOPLEFT", LEFT_W, setupTop - 16 - (index - 1) * 24)
+    fix:SetText(text)
+    fix:SetScript("OnClick", onClick)
+    Tip(fix, title, tooltip)
+    return fix
+  end
+  local macroLine = SetupLine(1, width - FIX_W - 6)
+  local macroFix = FixButton(1, "Pick up", module.MACRO_NAME .. " macro",
+    "Puts the macro on your cursor: drop it on an action bar. It always targets the mobs on your list.",
+    function() module:PickUpMacro() end)
+  local keyLine = SetupLine(2, width - FIX_W - 6)
+  local keyFix = FixButton(2, "Key Bindings", "Key bindings",
+    "Opens the game's key bindings. Under AddOns, OneForAll - Target Finder has two: target a mob on "
+      .. "your find list, and find the mob under the cursor.", OpenKeyBindings)
+  local databaseLine = SetupLine(3, width)
 
   search:SetScript("OnTextChanged", function()
     offset = 0
@@ -382,7 +421,29 @@ local function BuildFinder(parent)
       end
     end
     emptyNote:SetShown(#db.targets == 0)
-    pins:SetChecked(db.minimapPins)
+
+    local status = module:SetupStatus()
+    macroLine:SetShown(status.macro ~= nil)
+    macroFix:SetShown(status.macro ~= nil and status.macro ~= "bar")
+    if status.macro == "bar" then
+      macroLine:SetText(READY .. module.MACRO_NAME .. " is on an action bar.")
+    elseif status.macro then
+      macroLine:SetText(TODO .. module.MACRO_NAME .. " isn't on an action bar.")
+    end
+    -- Short lines, one each: the buttons' tooltips say the rest.
+    local bothKeys = status.targetKey and status.hoverKey
+    keyFix:SetShown(not bothKeys)
+    keyLine:SetWidth(bothKeys and width or width - FIX_W - 6)
+    if bothKeys then
+      keyLine:SetText(READY .. ("Keys: %s targets, %s finds under cursor")
+        :format(KeyText(status.targetKey), KeyText(status.hoverKey)))
+    elseif status.targetKey then
+      keyLine:SetText(READY .. "Target key: " .. KeyText(status.targetKey))
+    else
+      keyLine:SetText(TODO .. "No key to target with.")
+    end
+    databaseLine:SetText(status.database and (READY .. "QuestieDB found.")
+      or (TODO .. "No QuestieDB: search and services are limited."))
     overflowNote:SetText(used < #db.targets and ("Only the first %d fit in the macro."):format(used) or "")
     RefreshList()
   end

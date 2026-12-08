@@ -51,6 +51,8 @@
     "DECLINE",
     "TargetFrame",
     "TooltipDataProcessor",
-    "UISpecialFrames"
+    "UISpecialFrames",
+    "KeyBindingFrame",
+    "KeyBindingFrame_LoadUI"
   ]
 }

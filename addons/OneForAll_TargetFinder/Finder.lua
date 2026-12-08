@@ -585,6 +585,65 @@ function module:DatabaseState()
 end
 
 ---------------------------------------------------------------------------
+-- Setup status: the things that, when missing, make Target Finder seem not to work
+---------------------------------------------------------------------------
+
+local ACTION_SLOTS = 180 -- every action bar slot, pages and bonus bars included
+module.BINDING_TARGET = "CLICK OneForAllTargetFinderButton:LeftButton"
+module.BINDING_HOVER = "ONEFORALLTARGETFINDER_FIND_HOVER"
+
+-- Whether the QuestieDB addon is there to read, loaded or not yet.
+function module:HasDatabase()
+  if databaseState == "ready" or databaseState == "loading" then return true end
+  if databaseState == "missing" then return false end
+  local npcs = NpcDB
+  return type(npcs) == "table" and type(npcs.GetAllIds) == "function" and type(npcs.name) == "function"
+end
+
+-- Whether the main macro sits in an action bar slot.
+local function MacroOnBar()
+  if not (GetActionInfo and GetMacroIndexByName) then return nil end
+  local index = GetMacroIndexByName(MACRO_NAME)
+  if not index or index == 0 then return false end
+  for slot = 1, ACTION_SLOTS do
+    local kind, id = GetActionInfo(slot)
+    if kind == "macro" and id == index then return true end
+  end
+  return false
+end
+
+local function Key(binding)
+  if not GetBindingKey then return nil end
+  local key = Plain(GetBindingKey(binding))
+  return type(key) == "string" and key ~= "" and key or nil
+end
+
+-- What the finder page's Setup lines show:
+--   macro     "bar" (on an action bar), "made" (exists, not on a bar), "none" (not made yet),
+--             or nil where the game can't say
+--   button    whether the floating target button is on
+--   targetKey the key bound to targeting with the button, or nil
+--   hoverKey  the key bound to finding the mob under the cursor, or nil
+--   database  whether QuestieDB is installed
+function module:SetupStatus()
+  local onBar = MacroOnBar()
+  local macro
+  if onBar == true then
+    macro = "bar"
+  elseif onBar == false then
+    local index = GetMacroIndexByName(MACRO_NAME)
+    macro = (index and index > 0) and "made" or "none"
+  end
+  return {
+    macro = macro,
+    button = self.db.showButton and true or false,
+    targetKey = Key(self.BINDING_TARGET),
+    hoverKey = Key(self.BINDING_HOVER),
+    database = self:HasDatabase(),
+  }
+end
+
+---------------------------------------------------------------------------
 -- Where NPCs are: QuestieDB's spawn points, as world positions in yards
 ---------------------------------------------------------------------------
 
@@ -1134,6 +1193,9 @@ module.events = {
     if self.UpdateUI then self.UpdateUI() end
   end,
   PLAYER_ENTERING_WORLD = function(self) self:Sync(false) end,
+  -- The finder page's Setup lines say whether the macro is on a bar and which keys are bound.
+  ACTIONBAR_SLOT_CHANGED = function() if ns.RefreshPage then ns.RefreshPage() end end,
+  UPDATE_BINDINGS = function() if ns.RefreshPage then ns.RefreshPage() end end,
   -- In instances and combat any of these can be a secret value, which Plain turns to nil.
   CHAT_MSG_ADDON = function(self, prefix, text, channel, sender)
     prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)
