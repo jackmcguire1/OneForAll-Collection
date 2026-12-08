@@ -320,6 +320,21 @@ pinFrame:SetScript("OnUpdate", function(_, elapsed)
   ns.Safe("finder minimap pins", UpdatePins)
 end)
 
+-- Brings the floating button back: on, kept up with nothing to find, and in the middle of
+-- the screen where it can't be missed. From the page's settings, the info bar and /tf button.
+function module.ShowButton()
+  if InCombatLockdown() then
+    ns.Print("can't bring the button out in combat - try again after the fight")
+    return
+  end
+  module.db.showButton, module.db.keepButton = true, true
+  module.db.buttonPoint = nil
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", 0, -160)
+  module.UpdateUI()
+  ns.Print("the target button is in the middle of your screen - shift-drag it to move it")
+end
+
 function module.InitUI()
   local saved = module.db.buttonPoint
   if type(saved) == "table" and saved[1] then

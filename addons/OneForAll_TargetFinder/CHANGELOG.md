@@ -1,13 +1,10 @@
-# OneForAll - Target Finder v2026.50.1
+# OneForAll - Target Finder v2026.50.2
 
-The first release: Target Finder from CrazyJackUtils, now an extension of OneForAll - Forever. Needs OneForAll 6.10.0 or later for its pages; works on its own without it.
+## Changed
+
+- **One page instead of two.** Target Finder is now a single card in OneForAll's **3rd party plugins** tab. The finder sits in the middle of the page, with its settings underneath. Scroll down to reach them, or pick **Settings** from the info bar's right-click menu.
+- **How it works, on the page.** A short guide at the top of the page explains how to add mobs, how the button and the `OFAFind` macro target them, and where the vendor and trainer menu is. It also says what a click and a shift-click do: a click (or Enter) replaces your list, a shift-click (or Shift+Enter) adds to it. The search box says the same.
 
 ## New
 
-- **A page in OneForAll.** Open OneForAll's **3rd party plugins** tab (the jigsaw at the right of the tab bar) and pick **Target Finder**: search, your find list, your quests' mobs, history, recently seen mobs and the nearest services. `/tf` opens it.
-- **Settings in OneForAll's look.** **Target Finder settings**, in the same tab, holds the raid marker, dead mobs, unmarking tagged mobs, the floating button, tooltips, the target frame's Find button and menu, minimap pins and sharing.
-- **On the info bar.** Add Target Finder to OneForAll's info bar (right-click the bar > Other addons) to see the mob you're finding. Click it to open the page; right-click to drop a mob or clear the list.
-- **QuestieDB integration.** With QuestieDB installed: every mob in the search, the mobs for your quests (including ones that drop quest items), the nearest vendors, repairers, trainers and other services, and spawn points on the minimap and world map.
-- **Its own macro.** The macro is called `OFAFind` (and `OFAFindOne` for the magnifying glasses), so it doesn't clash with CrazyJackUtils' `FUFind`.
-- **Coming from CrazyJackUtils?** Your find list, history, seen mobs and settings are brought over the first time you log in with both installed. Lists shared by CrazyJackUtils players still arrive, and yours reach them.
-- **Works without OneForAll.** With OneForAll off, `/tf` opens a window of its own with the same page and settings.
+- **Show the target button.** If you can't find the floating target button, click **Show the target button** under Settings, pick it from the info bar's right-click menu, or type `/tf button`. It turns the button back on and puts it in the middle of your screen.

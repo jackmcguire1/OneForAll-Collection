@@ -100,31 +100,30 @@ local function load(opts)
   })
   w.api = api
   w.finder = w.ns.finder
-  -- The page isn't built in tests; say whether it's "on screen".
+  -- The page isn't built in tests; say whether it's "on screen", and note what's asked of it.
   w.pageShown = false
   w.ns.PageShown = function() return w.pageShown end
+  w.pageRefreshed, w.settingsShown = 0, 0
+  w.ns.RefreshPage = function() w.pageRefreshed = w.pageRefreshed + 1 end
+  w.ns.ShowSettings = function() w.settingsShown = w.settingsShown + 1 end
   function w:RunTimers()
     while timers[1] do table.remove(timers, 1)() end
   end
   function w:Tf(input) self.env.SlashCmdList.ONEFORALLTARGETFINDER(input) end
-  function w:Row(label)
-    for _, row in ipairs(self.api.panels[self.ns.SETTINGS_KEY].settings) do
-      if row.label == label then return row end
-    end
-    error("no row " .. label)
-  end
   return w
 end
 
 describe("with OneForAll", function()
-  it("registers the page, the settings page and the info bar element", function()
+  it("registers one page, with the settings on it, and the info bar element", function()
     local w = load()
     assert.is_true(w.ns.IsHosted())
+    local keys = {}
+    for key in pairs(w.api.panels) do table.insert(keys, key) end
+    assert.same({ "targetfinder_main" }, keys)
     local page = w.api.panels.targetfinder_main
     assert.equal("Target Finder", page.label)
     assert.equal("OneForAll - Target Finder", page.addon)
     assert.is_function(page.create)
-    assert.is_table(w.api.panels.targetfinder_settings.settings)
     assert.is_table(w.api.infoBar.targetfinder_list)
     assert.same({}, w.printed)
   end)
@@ -147,63 +146,46 @@ describe("with OneForAll", function()
     assert.equal(0, w.api.toggled)
   end)
 
-  describe("the settings page", function()
-    it("reads and writes the saved settings", function()
+  describe("the settings", function()
+    it("open the page scrolled down to them from the info bar menu", function()
       local w = load()
-      local row = w:Row("Include dead mobs")
-      assert.is_false(row.get())
-      row.set(true)
-      assert.is_true(w.db.allowDead)
-    end)
-
-    it("rewrites the macro when the marker changes", function()
-      local w = load()
-      w:Tf("Kobold")
-      local row = w:Row("Mark the mob with")
-      assert.equal(1, row.get())
-      row.set(8)
-      assert.equal(8, w.db.marker)
-      assert.matches("/tm %[exists,nodead%] 8", w.finder:MacroText())
-    end)
-
-    it("offers every marker", function()
-      local values = load():Row("Mark the mob with").values
-      assert.equal(9, #values)
-      assert.same({ 0, "No marker" }, values[1])
-      assert.same({ 8, "Skull" }, values[9])
-    end)
-
-    it("turns Target Finder off and on", function()
-      local w = load()
-      local row = w:Row("Enable Target Finder")
-      row.set(false)
-      assert.is_false(w.finder.active)
-      assert.is_false(w:Row("Include dead mobs").enabled())
-      row.set(true)
-      assert.is_true(w.finder.active)
-    end)
-
-    it("pales the keep-button switch while the button is off", function()
-      local w = load()
-      local keep = w:Row("Keep the button when there's nothing to find")
-      assert.is_true(keep.enabled())
-      w:Row("Show the floating target button").set(false)
-      assert.is_false(keep.enabled())
-    end)
-
-    it("is redrawn when /tf turns Target Finder off", function()
-      local w = load()
-      w.api.refreshed = {}
-      w:Tf("off")
-      assert.same({ "targetfinder_settings" }, w.api.refreshed)
-    end)
-
-    it("opens the finder page from its button", function()
-      local w = load()
-      for _, row in ipairs(w.api.panels.targetfinder_settings.settings) do
-        if row.type == "button" then row.onClick() end
+      for _, entry in ipairs(w.api.infoBar.targetfinder_list.menu()) do
+        if entry.text == "Settings" then entry.onClick() end
       end
+      assert.equal(1, w.settingsShown)
       assert.same({ "targetfinder_main" }, w.api.opened)
+    end)
+
+    it("are redrawn when /tf turns Target Finder off and on", function()
+      local w = load()
+      w.pageRefreshed = 0
+      w:Tf("off")
+      assert.is_true(w.pageRefreshed > 0)
+      w.pageRefreshed = 0
+      w:Tf("on")
+      assert.is_true(w.pageRefreshed > 0)
+      assert.same({}, w.api.refreshed)
+    end)
+  end)
+
+  describe("the target button", function()
+    it("is brought back by /tf button", function()
+      local w = load()
+      local shown = 0
+      w.finder.ShowButton = function() shown = shown + 1 end
+      w:Tf("button")
+      assert.equal(1, shown)
+      assert.same({}, w.db.targets) -- not taken for a mob called "button"
+    end)
+
+    it("is brought back from the info bar menu", function()
+      local w = load()
+      local shown = 0
+      w.finder.ShowButton = function() shown = shown + 1 end
+      for _, entry in ipairs(w.api.infoBar.targetfinder_list.menu()) do
+        if entry.text == "Show the target button" then entry.onClick() end
+      end
+      assert.equal(1, shown)
     end)
   end)
 

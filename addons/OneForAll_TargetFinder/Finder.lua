@@ -1202,6 +1202,8 @@ SlashCmdList.ONEFORALLTARGETFINDER = function(input)
     local targets = module.db.targets
     ns.Print("finding: %s", #targets > 0 and table.concat(targets, ", ") or "nothing")
     if used < #targets then ns.Print("only the first %d fit in the macro", used) end
+  elseif input:lower() == "button" then
+    if module.ShowButton then module.ShowButton() end
   elseif input:lower() == "hover" then
     module:FindUnit()
   elseif (cmd == "+" or cmd == "add") and arg ~= "" then
@@ -1219,7 +1221,7 @@ SlashCmdList.ONEFORALLTARGETFINDER = function(input)
     for i, service in ipairs(SERVICES) do names[i] = service.key end
     ns.Print("/tf nearest <one of: %s>", table.concat(names, ", "))
   elseif cmd == "help" or cmd == "?" then
-    ns.Print("/tf - window | <name> | + <name> | - <name> | hover | list | clear | share [player] | "
+    ns.Print("/tf - window | <name> | + <name> | - <name> | button | hover | list | clear | share [player] | "
       .. "nearest <service> | on | off | errors | debug")
   else
     module:SetTargets({ input })

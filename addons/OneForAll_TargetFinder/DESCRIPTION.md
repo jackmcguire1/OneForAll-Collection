@@ -2,7 +2,7 @@
 
 **Pick the mobs you're looking for and one button targets the nearest one. Built into OneForAll's window, so it sits with the rest of your WoW Forever companion.**
 
-Target Finder keeps a targeting macro up to date for you, so you never edit one by hand again. It is an extension for [OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever): its page and settings live in OneForAll's **3rd party plugins** tab (the jigsaw at the right of the tab bar).
+Target Finder keeps a targeting macro up to date for you, so you never edit one by hand again. It is an extension for [OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever): its page, with the settings underneath, lives in OneForAll's **3rd party plugins** tab (the jigsaw at the right of the tab bar).
 
 ## What it does
 
@@ -13,7 +13,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **Set it from the mob in front of you.** Target a mob and click **Find** on the target frame, pick **Find this mob** from its right-click menu, or hover a mob and press a key you've bound.
 - **Several mobs at once.** The macro tries each in turn. Use the arrows to change the order, or the magnifying glass beside a mob to go for just that one.
 - **Skips corpses, and unmarks tagged mobs.** Dead mobs are ignored unless you ask for them, and a mob someone else has tagged loses its marker.
-- **A button if you'd rather click.** A floating button targets with a click, opens the page with a right-click and finds a service with a shift-click. Shift-drag to move it.
+- **A button if you'd rather click.** A floating button targets with a click, opens the page with a right-click and finds a service with a shift-click. Shift-drag to move it. Lost it? **Show the target button** under Settings, or `/tf button`, brings it back to the middle of your screen.
 - **Find the nearest vendor, repairer or trainer.** Shift-click the floating button and pick a service, a kind of vendor or a profession trainer. Target Finder tells you how far away it is and which way. Needs QuestieDB.
 - **Spawn points on the minimap and world map.** Where your mobs are known to spawn, with the nearest one on the minimap's rim when none is in range. Needs QuestieDB.
 - **Share your list** with your party, raid or target. They're asked first. Works with CrazyJackUtils players too.
@@ -21,7 +21,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 
 ## Requirements
 
-- **[OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever) 6.10.0 or later** for the page, settings and info bar. Without it, `/tf` opens a window of its own with the same page and settings.
+- **[OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever) 6.10.0 or later** for the page and the info bar. Without it, `/tf` opens a window of its own with the same page.
 - **QuestieDB** (comes with Questie) is optional but recommended: it adds every mob to the search, the mobs for your quests, the nearest services and spawn points.
 
 ## Getting started
@@ -35,6 +35,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 
 - `/tf`: open or close the page
 - `/tf <name>`: find one mob; `/tf + <name>` adds one, `/tf - <name>` removes one
+- `/tf button`: bring the floating target button back to the middle of your screen
 - `/tf hover`: find the mob under your cursor, or your target
 - `/tf list`, `/tf clear`: show or empty the find list
 - `/tf share [player]`: share your list with a player, or your group
