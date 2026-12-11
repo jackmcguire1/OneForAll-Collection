@@ -9,6 +9,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **No more editing macros.** Target Finder creates a macro called `OFAFind` and rewrites it whenever your find list changes. Put it on an action bar once and it always targets what you're currently looking for, and marks it with the raid marker you pick.
 - **Search instead of typing exact names.** Type part of a name and pick from the matches. With QuestieDB installed, the search covers every mob it knows.
 - **Your quests, ready to pick from.** Open **Quests** on the page to see your unfinished quests with their mobs, including the mobs that drop items you need. Shift-click a quest to find all its mobs at once.
+- **Rares in your zone.** Open **Rares in <zone>** on the page to see the rare mobs known to spawn where you are, nearest first, with how far away. Click one to find it, or shift-click the heading to find them all. Needs QuestieDB; not shown inside dungeons and raids.
 - **History and recently seen mobs.** The last ten mobs you looked for, and the mobs you've hovered or targeted, are a click away.
 - **Set it from the mob in front of you.** Target a mob and click **Find** on the target frame, pick **Find this mob** from its right-click menu, or hover a mob and press a key you've bound.
 - **Several mobs at once.** The macro tries each in turn. Use the arrows to change the order, or the magnifying glass beside a mob to go for just that one.
@@ -18,19 +19,18 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **Spawn points on the minimap and world map.** Where your mobs are known to spawn, with the nearest one on the minimap's rim when none is in range. Needs QuestieDB.
 - **Share your list** with your party, raid or target. They're asked first. Works with CrazyJackUtils players too.
 - **On OneForAll's info bar.** Shows the mob you're finding; right-click to drop a mob or clear the list.
-- **Setup at a glance.** The finder page says whether the macro is on an action bar, which keys are bound and whether QuestieDB is installed, with a button to fix each.
 
 ## Requirements
 
 - **[OneForAll - Forever](https://www.curseforge.com/wow/addons/oneforall-forever) 6.10.0 or later** for the pages and the info bar. Without it, `/tf` opens a window of its own with the same page and settings.
-- **QuestieDB** (comes with Questie) is optional but recommended: it adds every mob to the search, the mobs for your quests, the nearest services and spawn points.
+- **QuestieDB** (comes with Questie) is optional but recommended: it adds every mob to the search, the mobs for your quests, rares in your zone, the nearest services and spawn points.
 
 ## Getting started
 
 1. Install OneForAll - Forever and OneForAll - Target Finder, and log in.
 2. Type `/tf`, or open OneForAll's **3rd party plugins** tab and pick **Target Finder**.
-3. Type a mob's name and press Enter, or open one of your quests and click a mob.
-4. Click **Show target button** and click the button to target. Or, in Target Finder settings, click **Pick up macro** and drop the `OFAFind` macro on an action bar.
+3. Type a mob's name and press Enter, or open one of your quests or the zone's rares and click a mob.
+4. Click **Show target button** and click the button to target.
 
 ## Commands
 

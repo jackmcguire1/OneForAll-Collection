@@ -25,6 +25,13 @@ local function load(opts)
     ignored = {},       -- [name] = true
     secret = {}, -- stands in for a value the game withholds; issecretvalue knows it
     player = { n = 0, w = 0, continent = 0 }, -- nil where the game won't say
+    instance = false,   -- IsInInstance's answer
+    map = 1429,         -- C_Map.GetBestMapForUnit("player"); nil where the game won't say
+    mapInfo = {         -- C_Map.GetMapInfo
+      [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
+      [1411] = { name = "Durotar", mapType = 3, parentMapID = 1414 },
+      [9001] = { name = "Goldshire", mapType = 5, parentMapID = 1429 },
+    },
     facing = nil,
   }
   -- The fake world: each map is 1000 yards square, with x and y running east and south
@@ -91,6 +98,7 @@ local function load(opts)
       subName = function(id) return info(id, "title") end,
       friendlyToFaction = function(id) return info(id, "faction") end,
       spawns = function(id) return info(id, "spawns") end,
+      rank = function(id) return info(id, "rank") end,
     } or nil,
     LibQuestieDB = game.npcs and not opts.noZones and {
       Support = { Get = function() return { private = {
@@ -98,10 +106,22 @@ local function load(opts)
         areaIdToUiMapIdOverride = "return { [14] = 1429 }",
       } } end },
     } or nil,
-    C_Map = { GetWorldPosFromMapPos = function(map, at)
-      local corner = assert(MAPS[map], "unknown map")
-      return corner.continent, { x = corner.n - at.y * 1000, y = corner.w - at.x * 1000 }
-    end },
+    C_Map = {
+      GetWorldPosFromMapPos = function(map, at)
+        local corner = assert(MAPS[map], "unknown map")
+        return corner.continent, { x = corner.n - at.y * 1000, y = corner.w - at.x * 1000 }
+      end,
+      GetBestMapForUnit = function(unit)
+        assert(unit == "player")
+        if game.map == "error" then error("no map") end
+        return game.map
+      end,
+      GetMapInfo = function(map) return game.mapInfo[map] end,
+    },
+    IsInInstance = function()
+      if game.instance == "error" then error("no answer") end
+      return game.instance, game.instance and "party" or "none"
+    end,
     UnitPosition = function()
       if not game.player then return nil end
       return game.player.n, game.player.w, 0, game.player.continent
@@ -735,6 +755,116 @@ describe("the window's list", function()
       assert.same({ "- Quests (1)", "  - Ooze Trouble (2)", "    Black Ooze", "    Green Ooze" },
         rows(w, "", { quests = true }))
     end)
+  end)
+end)
+
+describe("rares in your zone", function()
+  local NPCS = { [1] = "Mother Fang", [2] = "Gruff Swiftbite", [3] = "Kobold Miner", [4] = "Faraway Rare",
+    [5] = "Cave Rare", [6] = "Mother Fang" }
+  -- You stand at the bottom right corner of area 12's map (1429): { 90, 100 } is 100 yards west.
+  local INFO = {
+    [1] = { rank = 4, spawns = { [12] = { { 90, 100 } } } },
+    [2] = { rank = 2, spawns = { [12] = { { 100, 70 }, { 100, 80 } } } },
+    [3] = { rank = 0, spawns = { [12] = { { 99, 99 } } } },
+    [4] = { rank = 4, spawns = { [17] = { { 50, 50 } } } },
+    [5] = { rank = 4, spawns = { [12] = { { -1, -1 } } } }, -- inside an instance
+    [6] = { rank = 4, spawns = { [14] = { { 95, 100 } } } }, -- same name, another area on the same map
+  }
+
+  local function ready(opts)
+    local w = load({ npcs = NPCS, npcInfo = INFO, noZones = opts and opts.noZones })
+    w.finder:LoadDatabase()
+    w:RunTimers()
+    return w
+  end
+
+  local function names(list)
+    local out = {}
+    for i, rare in ipairs(list) do
+      out[i] = rare.name .. (rare.elite and " (elite)" or "")
+        .. (rare.distance and (" %d"):format(rare.distance + 0.5) or "")
+    end
+    return out
+  end
+
+  it("lists the zone's rares, nearest first, with how far their nearest spawn point is", function()
+    local w = ready()
+    local list, zone = w.finder:ZoneRares()
+    assert.equal("Elwynn Forest", zone)
+    assert.same({ "Mother Fang 50", "Gruff Swiftbite (elite) 200" }, names(list))
+  end)
+
+  it("lists another zone's rares once you're there", function()
+    local w = ready()
+    w.game.map = 1411
+    w.game.player = { n = 1000, w = 1000, continent = 1 } -- map 1411's top left corner
+    local list, zone = w.finder:ZoneRares()
+    assert.equal("Durotar", zone)
+    assert.same({ "Faraway Rare 707" }, names(list))
+  end)
+
+  it("climbs from a town's map to its zone", function()
+    local w = ready()
+    w.game.map = 9001
+    local list, zone = w.finder:ZoneRares()
+    assert.equal("Elwynn Forest", zone)
+    assert.equal(2, #list)
+  end)
+
+  it("sorts by name where the game won't say where you are", function()
+    local w = ready()
+    w.game.player = nil
+    assert.same({ "Gruff Swiftbite (elite)", "Mother Fang" }, names((w.finder:ZoneRares())))
+  end)
+
+  it("lists nothing inside an instance, and doesn't ask for the map there", function()
+    local w = ready()
+    w.game.instance = true
+    w.game.map = "error"
+    assert.same({ nil, "instance" }, { w.finder:ZoneRares() })
+  end)
+
+  it("treats a secret or failing instance check as inside", function()
+    local w = ready()
+    w.game.instance = w.game.secret
+    assert.same({ nil, "instance" }, { w.finder:ZoneRares() })
+    w.game.instance = "error"
+    assert.same({ nil, "instance" }, { w.finder:ZoneRares() })
+  end)
+
+  it("lists nothing where the game won't say which map you're on", function()
+    local w = ready()
+    w.game.map = nil
+    assert.same({ nil, "zone" }, { w.finder:ZoneRares() })
+    w.game.map = w.game.secret
+    assert.same({ nil, "zone" }, { w.finder:ZoneRares() })
+    w.game.map = "error"
+    assert.same({ nil, "zone" }, { w.finder:ZoneRares() })
+  end)
+
+  it("needs QuestieDB, loaded, with its zone table", function()
+    local w = load({ npcs = NPCS, npcInfo = INFO })
+    assert.same({ nil, "database" }, { w.finder:ZoneRares() }) -- not loaded yet
+    assert.same({ nil, "database" }, { ready({ noZones = true }).finder:ZoneRares() })
+    assert.same({ nil, "database" }, { load().finder:ZoneRares() })
+  end)
+
+  it("is a section of the window's list, closed to start with", function()
+    local w = ready()
+    local entries = w.finder:Browse("", {}, 10)
+    assert.same({ kind = "header", key = "rares", title = "Rares in Elwynn Forest",
+      names = { "Mother Fang", "Gruff Swiftbite" }, count = 2, open = false, level = 0 }, entries[1])
+    entries = w.finder:Browse("", { rares = true }, 10)
+    assert.equal("rare, 50 yd", entries[2].note)
+    assert.equal("elite, 200 yd", entries[3].note)
+  end)
+
+  it("isn't in the window's list inside an instance", function()
+    local w = ready()
+    w.game.instance = true
+    for _, entry in ipairs(w.finder:Browse("", { rares = true }, 10)) do
+      assert.are_not.equal("rares", entry.key)
+    end
   end)
 end)
 

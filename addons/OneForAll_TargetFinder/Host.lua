@@ -229,7 +229,7 @@ function ns.InitHost()
   end
   local ok, why = api.RegisterPanel({
     addon = ADDON_TITLE, key = PAGE_KEY, label = "Target Finder", icon = ICON,
-    desc = "Pick the mobs to find; the " .. module.MACRO_NAME .. " macro and the target button target them.",
+    desc = "Pick the mobs to find, including the rares in your zone; the target button targets them.",
     create = function(panel) ns.BuildPage(panel, false) end,
   })
   if not ok then

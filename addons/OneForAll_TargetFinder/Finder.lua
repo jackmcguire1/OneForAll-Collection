@@ -60,6 +60,8 @@ local servicePoints = {}     -- where vendors, trainers and the like stand: { c,
 local targetPoints           -- where the mobs on the find list spawn; nil when the list changed
 local areaMaps               -- [QuestieDB area id] = UiMapID; false if QuestieDB has no such table
 local pendingNearest         -- service asked for while the NPC list was still loading
+local rares = {}             -- QuestieDB's rare mobs: { id = ..., name = ..., elite = bool }
+local zoneRares = {}         -- [UiMapID] = the rares that spawn on that map, with their spawn points
 
 -- Classic's NPC flags, used if QuestieDB doesn't publish its own.
 local FLAGS = {
@@ -585,65 +587,6 @@ function module:DatabaseState()
 end
 
 ---------------------------------------------------------------------------
--- Setup status: the things that, when missing, make Target Finder seem not to work
----------------------------------------------------------------------------
-
-local ACTION_SLOTS = 180 -- every action bar slot, pages and bonus bars included
-module.BINDING_TARGET = "CLICK OneForAllTargetFinderButton:LeftButton"
-module.BINDING_HOVER = "ONEFORALLTARGETFINDER_FIND_HOVER"
-
--- Whether the QuestieDB addon is there to read, loaded or not yet.
-function module:HasDatabase()
-  if databaseState == "ready" or databaseState == "loading" then return true end
-  if databaseState == "missing" then return false end
-  local npcs = NpcDB
-  return type(npcs) == "table" and type(npcs.GetAllIds) == "function" and type(npcs.name) == "function"
-end
-
--- Whether the main macro sits in an action bar slot.
-local function MacroOnBar()
-  if not (GetActionInfo and GetMacroIndexByName) then return nil end
-  local index = GetMacroIndexByName(MACRO_NAME)
-  if not index or index == 0 then return false end
-  for slot = 1, ACTION_SLOTS do
-    local kind, id = GetActionInfo(slot)
-    if kind == "macro" and id == index then return true end
-  end
-  return false
-end
-
-local function Key(binding)
-  if not GetBindingKey then return nil end
-  local key = Plain(GetBindingKey(binding))
-  return type(key) == "string" and key ~= "" and key or nil
-end
-
--- What the finder page's Setup lines show:
---   macro     "bar" (on an action bar), "made" (exists, not on a bar), "none" (not made yet),
---             or nil where the game can't say
---   button    whether the floating target button is on
---   targetKey the key bound to targeting with the button, or nil
---   hoverKey  the key bound to finding the mob under the cursor, or nil
---   database  whether QuestieDB is installed
-function module:SetupStatus()
-  local onBar = MacroOnBar()
-  local macro
-  if onBar == true then
-    macro = "bar"
-  elseif onBar == false then
-    local index = GetMacroIndexByName(MACRO_NAME)
-    macro = (index and index > 0) and "made" or "none"
-  end
-  return {
-    macro = macro,
-    button = self.db.showButton and true or false,
-    targetKey = Key(self.BINDING_TARGET),
-    hoverKey = Key(self.BINDING_HOVER),
-    database = self:HasDatabase(),
-  }
-end
-
----------------------------------------------------------------------------
 -- Where NPCs are: QuestieDB's spawn points, as world positions in yards
 ---------------------------------------------------------------------------
 
@@ -959,6 +902,103 @@ function module:ShowOnMap(name)
   return true
 end
 
+---------------------------------------------------------------------------
+-- Rares in the zone you're in
+---------------------------------------------------------------------------
+
+-- QuestieDB's NPC ranks.
+local RANK_RARE_ELITE, RANK_RARE = 2, 4
+local UI_MAP_ZONE = 3 -- Enum.UIMapType.Zone: maps below it (micro maps, dungeons) climb to it
+
+-- Whether you're inside a dungeon, raid, battleground or arena. There the game keeps your
+-- map position to itself and QuestieDB has no spawn points, so there's no zone to list.
+local function InInstance()
+  if not IsInInstance then return false end
+  local ok, inside = pcall(IsInInstance)
+  -- A secret answer is treated as inside: that only happens where we'd have nothing to show.
+  return not ok or IsSecret(inside) or inside == true or inside == 1
+end
+
+-- The zone map you're on, climbing from a city or cave map to its zone, and its name.
+-- nil where the game won't say.
+local function PlayerZone()
+  local api = C_Map
+  if not (api and api.GetBestMapForUnit) then return nil end
+  local ok, map = pcall(api.GetBestMapForUnit, "player")
+  map = ok and Plain(map) or nil
+  if type(map) ~= "number" then return nil end
+  local name
+  for _ = 1, 5 do -- a few steps at most; the map tree is shallow
+    local read, mapInfo = false, nil
+    if api.GetMapInfo then read, mapInfo = pcall(api.GetMapInfo, map) end
+    if not read or type(mapInfo) ~= "table" then break end
+    name = Plain(mapInfo.name)
+    local kind, parent = Plain(mapInfo.mapType), Plain(mapInfo.parentMapID)
+    if type(kind) ~= "number" or kind <= UI_MAP_ZONE or type(parent) ~= "number" or parent <= 0 then break end
+    map = parent
+  end
+  return map, type(name) == "string" and name or nil
+end
+
+-- The rares known to spawn on map `map`, with their spawn points there. Read once per map.
+local function RaresOn(map)
+  if zoneRares[map] then return zoneRares[map] end
+  local found = {}
+  for _, rare in ipairs(rares) do
+    local points = {}
+    for _, point in ipairs(SpawnPoints(NpcDB, rare.id)) do
+      if point.map == map then table.insert(points, point) end
+    end
+    if #points > 0 then
+      -- Two rares can share a name (one per faction's version of a zone); list it once.
+      local same
+      for _, other in ipairs(found) do
+        if other.name == rare.name then same = other end
+      end
+      if same then
+        for _, point in ipairs(points) do table.insert(same.points, point) end
+      else
+        table.insert(found, { name = rare.name, elite = rare.elite, points = points })
+      end
+    end
+  end
+  zoneRares[map] = found
+  return found
+end
+
+-- The rares in the zone you're in: the zone's name and a list of
+-- { name = ..., elite = bool, distance = yards to its nearest spawn point, or nil },
+-- nearest first. Returns nil and why there's nothing to list:
+--   "instance" inside a dungeon, raid, battleground or arena
+--   "database" without QuestieDB, or while its NPC list is still loading
+--   "zone"     where the game won't say which zone you're in
+function module:ZoneRares()
+  if InInstance() then return nil, "instance" end
+  if databaseState ~= "ready" or not AreaMaps() then return nil, "database" end
+  local map, zoneName = PlayerZone()
+  if not map then return nil, "zone" end
+  local n, w, continent = self:PlayerPosition()
+  local list = {}
+  for _, rare in ipairs(RaresOn(map)) do
+    local best
+    if n then
+      for _, point in ipairs(rare.points) do
+        if point.c == continent then
+          local distance = math.sqrt((point.n - n) ^ 2 + (point.w - w) ^ 2)
+          if not best or distance < best then best = distance end
+        end
+      end
+    end
+    table.insert(list, { name = rare.name, elite = rare.elite, distance = best })
+  end
+  table.sort(list, function(a, b)
+    if a.distance and b.distance and a.distance ~= b.distance then return a.distance < b.distance end
+    if (a.distance ~= nil) ~= (b.distance ~= nil) then return a.distance ~= nil end
+    return a.name < b.name
+  end)
+  return list, zoneName
+end
+
 -- Takes one spawn point off the world map, or all of them without an index.
 function module:RemoveMapPin(index)
   local pinned = self.mapPins
@@ -1002,6 +1042,10 @@ function module:LoadDatabase()
           table.insert(known, ids[i])
         end
         ReadService(npcs, ids[i], name, faction, class)
+        local rank = Field(npcs, "rank", ids[i])
+        if rank == RANK_RARE or rank == RANK_RARE_ELITE then
+          table.insert(rares, { id = ids[i], name = name, elite = rank == RANK_RARE_ELITE })
+        end
       end
     end
     index = last + 1
@@ -1012,7 +1056,9 @@ function module:LoadDatabase()
     table.sort(databaseLower)
     databaseState = "ready"
     targetPoints = nil
-    ns.Debug("loaded %d mob names and %d service locations from QuestieDB", #databaseLower, #servicePoints)
+    zoneRares = {}
+    ns.Debug("loaded %d mob names, %d rares and %d service locations from QuestieDB", #databaseLower, #rares,
+      #servicePoints)
     if pendingNearest then
       local key = pendingNearest
       pendingNearest = nil
@@ -1062,10 +1108,10 @@ end
 -- What the window lists under the search box, as rows to draw:
 --   { kind = "header", key = ..., title = ..., names = { every mob in it }, open = bool }
 --   { kind = "mob", name = ..., note = ..., listed = already on the find list }
--- With something typed that's the search results. With nothing typed it's five sections,
--- closed to start with: Quests, History (the last mobs you put on the find list), mobs
--- seen recently and, with QuestieDB, the nearest
--- services and profession trainers. Quests holds a section per quest, each open to start
+-- With something typed that's the search results. With nothing typed it's sections,
+-- closed to start with: Quests, with QuestieDB the rares in your zone (not inside
+-- instances), History (the last mobs you put on the find list), mobs seen recently and,
+-- with QuestieDB, the nearest services and profession trainers. Quests holds a section per quest, each open to start
 -- with, so opening Quests shows every quest and its mobs. Rows inside Quests have
 -- level = 1, to be drawn indented. `expanded` holds the sections you've opened or closed. A service's row also has
 -- label = "Repair: <name>" to show and service = its key. Service headers have
@@ -1099,6 +1145,16 @@ function module:Browse(query, expanded, limit)
   local quests = QuestGroups()
   if #quests > 0 and header("quests", "Quests", {}, #quests, false) then
     for _, group in ipairs(quests) do section(group.key, group.title, group.mobs, true, 1) end
+  end
+  local zoneRareList, zoneName = self:ZoneRares()
+  if zoneRareList and #zoneRareList > 0 then
+    local mobs = {}
+    for i, rare in ipairs(zoneRareList) do
+      local note = rare.elite and "elite" or "rare"
+      if rare.distance then note = ("%s, %d yd"):format(note, rare.distance + 0.5) end
+      mobs[i] = { name = rare.name, item = note }
+    end
+    section("rares", zoneName and ("Rares in " .. zoneName) or "Rares in this zone", mobs, false)
   end
   local history = {}
   for i, name in ipairs(self.db.history) do history[i] = { name = name } end
@@ -1192,10 +1248,12 @@ module.events = {
     questGroups, questNames = nil, nil
     if self.UpdateUI then self.UpdateUI() end
   end,
-  PLAYER_ENTERING_WORLD = function(self) self:Sync(false) end,
-  -- The finder page's Setup lines say whether the macro is on a bar and which keys are bound.
-  ACTIONBAR_SLOT_CHANGED = function() if ns.RefreshPage then ns.RefreshPage() end end,
-  UPDATE_BINDINGS = function() if ns.RefreshPage then ns.RefreshPage() end end,
+  PLAYER_ENTERING_WORLD = function(self)
+    self:Sync(false)
+    if ns.RefreshPage then ns.RefreshPage() end -- in or out of an instance: the zone's rares
+  end,
+  -- The finder page lists the rares in your zone.
+  ZONE_CHANGED_NEW_AREA = function() if ns.RefreshPage then ns.RefreshPage() end end,
   -- In instances and combat any of these can be a secret value, which Plain turns to nil.
   CHAT_MSG_ADDON = function(self, prefix, text, channel, sender)
     prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)

@@ -42,7 +42,6 @@
     "NpcDB",
     "QuestDB",
     "InterfaceOptionsFrame_OpenToCategory",
-    "Settings",
     "SlashCmdList",
     "StaticPopupDialogs",
     "StaticPopup_Hide",
@@ -51,8 +50,6 @@
     "DECLINE",
     "TargetFrame",
     "TooltipDataProcessor",
-    "UISpecialFrames",
-    "KeyBindingFrame",
-    "KeyBindingFrame_LoadUI"
+    "UISpecialFrames"
   ]
 }

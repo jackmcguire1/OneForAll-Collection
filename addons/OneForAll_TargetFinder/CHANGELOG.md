@@ -1,12 +1,9 @@
-# OneForAll - Target Finder v2026.50.5
+# OneForAll - Target Finder v2026.50.6
 
 ## New
 
-- **Setup, on the finder page.** Three lines under your find list say what's ready and what isn't, so it's clear why nothing gets targeted:
-  - whether the `OFAFind` macro is on an action bar, with **Pick up** to put it on your cursor;
-  - which keys are bound to targeting and to finding the mob under your cursor, with **Key Bindings** to set them;
-  - whether QuestieDB is installed, which the full mob search, nearest services and spawn points need.
+- **Rares in your zone.** The finder page has a **Rares in <zone>** section listing the rare and rare elite mobs known to spawn in the zone you're in, nearest first, with how far away each is. Click one to find it, or shift-click the heading to find them all. It follows you as you change zone. Needs QuestieDB, and isn't shown inside dungeons, raids, battlegrounds or arenas.
 
 ## Changed
 
-- **The minimap switch lives in Target Finder settings only.** **Show spawn points on the minimap** is under Display there; it's no longer repeated on the finder page.
+- **A simpler finder page.** The Setup lines (macro on an action bar, key bindings, QuestieDB) are gone, and the guide at the top is one line: put mobs on your find list, then click the target button. The macro and the key bindings still work as before; the macro is still in Target Finder settings.
