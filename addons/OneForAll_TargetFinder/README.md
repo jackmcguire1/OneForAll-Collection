@@ -9,9 +9,9 @@ Target Finder from [CrazyJackUtils](https://github.com/jackmcguire1/CrazyJackUti
 | File | What it holds | Tested |
 |---|---|---|
 | `Core.lua` | Saved variables, events, `ns.Safe`, on/off, bringing a CrazyJackUtils find list over | yes |
-| `Finder.lua` | Everything the finder decides: the macro, the list, search, quests, QuestieDB, rares in your zone, services, pins, sharing, `/tf` | yes |
+| `Finder.lua` | Everything the finder decides: the macro, the list, search, quests, QuestieDB, rares nearby and in your zone, services, pins, sharing, `/tf` | yes |
 | `FinderUI.lua` | The floating secure button and its services menu, the target frame's button and menu, tooltips, minimap and world map pins, the share prompt | no |
-| `Page.lua` | The page: a line on how it works, then search and the find list beside what to pick from (quests, rares in your zone, history, seen mobs, services). The magnifying glasses are secure buttons on `UIParent` laid over it, hidden while their row is scrolled out of view | no |
+| `Page.lua` | The page: a line on how it works, then search and the find list beside what to pick from (quests, rares nearby and in your zone, history, seen mobs, services). The magnifying glasses are secure buttons on `UIParent` laid over it, hidden while their row is scrolled out of view | no |
 | `Host.lua` | The only file that touches OneForAll: `RegisterPanel` (the page, and the settings as rows OneForAll draws), `RegisterInfoBarElement`, `OpenPanel`. Without OneForAll, a window of its own | registration, the settings rows and the info bar, against a fake API that applies API.md's limits |
 
 ## OneForAll's API
@@ -36,4 +36,5 @@ API.md's rules that shape the code:
 - The window and the options panel are one OneForAll page, the settings under the finder. `/tf on|off|errors|debug` replace `/fu finder ...`.
 - Sharing uses the same addon message prefix and format (`CJUFind`, version 1), so players of either addon can share.
 - Frames, bindings and globals are named `OneForAllTargetFinder...`.
+- **Rares nearby now**: the game's own vignettes (`C_VignetteInfo`), the same source RareScanner watches. RareScanner has no public API and its data isn't ours to use, so nothing reads it. Rares are the `VignetteKill` and `VignetteKillElite` atlases on a creature. Skipped inside instances; `VIGNETTE_MINIMAP_UPDATED` and `VIGNETTES_UPDATED` redraw the page at most twice a second.
 - **Rares in your zone**: QuestieDB's NPCs of rank 2 (rare elite) and 4 (rare) whose spawn points are on the zone map you're on (`C_Map.GetBestMapForUnit`, climbing from a town or cave map to its zone). Skipped inside instances (`IsInInstance`, a secret or failing answer counting as inside), where the map and your position aren't given and QuestieDB has no spawn points.

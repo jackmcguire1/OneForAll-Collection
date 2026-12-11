@@ -28,6 +28,7 @@ read_globals = {
   "C_ChatInfo",
   "C_FriendList",
   "C_Map",
+  "C_VignetteInfo",
   "DECLINE",
   "IsInGroup",
   "IsInRaid",

@@ -9,6 +9,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **No more editing macros.** Target Finder creates a macro called `OFAFind` and rewrites it whenever your find list changes. Put it on an action bar once and it always targets what you're currently looking for, and marks it with the raid marker you pick.
 - **Search instead of typing exact names.** Type part of a name and pick from the matches. With QuestieDB installed, the search covers every mob it knows.
 - **Your quests, ready to pick from.** Open **Quests** on the page to see your unfinished quests with their mobs, including the mobs that drop items you need. Shift-click a quest to find all its mobs at once.
+- **Rares nearby now.** Rares the game is showing on your minimap appear on the page, just under your quests, as they turn up, nearest first. Click one to target it. Needs no other addon, and sits happily alongside RareScanner.
 - **Rares in your zone.** Open **Rares in <zone>** on the page to see the rare mobs known to spawn where you are, nearest first, with how far away. Click one to find it, or shift-click the heading to find them all. Needs QuestieDB; not shown inside dungeons and raids.
 - **History and recently seen mobs.** The last ten mobs you looked for, and the mobs you've hovered or targeted, are a click away.
 - **Set it from the mob in front of you.** Target a mob and click **Find** on the target frame, pick **Find this mob** from its right-click menu, or hover a mob and press a key you've bound.

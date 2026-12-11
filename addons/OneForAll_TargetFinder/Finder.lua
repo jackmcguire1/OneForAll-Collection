@@ -999,6 +999,65 @@ function module:ZoneRares()
   return list, zoneName
 end
 
+-- The game marks rares on the minimap with these vignettes: [lowercased atlas] = elite.
+-- (Treasures and events use other atlases.)
+local RARE_VIGNETTES = { vignettekill = false, vignettekillelite = true }
+
+-- Rares the game is showing on your minimap right now, from its vignettes, the same thing
+-- RareScanner watches. Needs no other addon. A list of
+-- { name = ..., elite = bool, distance = yards, or nil }, nearest first, or nil and why:
+--   "instance" inside a dungeon, raid, battleground or arena
+--   "none"     on a client without vignettes
+function module:NearbyRares()
+  if InInstance() then return nil, "instance" end
+  local api = C_VignetteInfo
+  if not (api and api.GetVignettes and api.GetVignetteInfo) then return nil, "none" end
+  local ok, guids = pcall(api.GetVignettes)
+  local list = {}
+  if not ok or type(guids) ~= "table" then return list end
+  local map = PlayerZone()
+  local n, w, continent = self:PlayerPosition()
+  local listed = {}
+  for _, guid in ipairs(guids) do
+    guid = Plain(guid)
+    local read, info = false, nil
+    if guid ~= nil then read, info = pcall(api.GetVignetteInfo, guid) end
+    if read and type(info) == "table" then
+      local atlas, name = Plain(info.atlasName), Plain(info.name)
+      local object, dead = Plain(info.objectGUID), Plain(info.isDead)
+      local elite -- nil unless it's a rare's vignette
+      if type(atlas) == "string" then elite = RARE_VIGNETTES[atlas:lower()] end
+      -- A rare mob, not a treasure that borrowed the look: its object is a creature.
+      local creature = type(object) ~= "string" or object:find("^Creature") or object:find("^Vehicle")
+      if elite ~= nil and creature and dead ~= true and type(name) == "string" and name ~= ""
+        and not listed[name] then
+        listed[name] = true
+        local distance
+        if map and n and api.GetVignettePosition then
+          local placed, pos = pcall(api.GetVignettePosition, guid, map)
+          local x, y
+          if placed and type(pos) == "table" then x, y = Plain(pos.x), Plain(pos.y) end
+          if type(x) == "number" and type(y) == "number" and C_Map and C_Map.GetWorldPosFromMapPos then
+            local at = CreateVector2D and CreateVector2D(x, y) or { x = x, y = y }
+            local found, c, world = pcall(C_Map.GetWorldPosFromMapPos, map, at)
+            if found and c == continent and type(world) == "table" and type(world.x) == "number"
+              and type(world.y) == "number" then
+              distance = math.sqrt((world.x - n) ^ 2 + (world.y - w) ^ 2)
+            end
+          end
+        end
+        table.insert(list, { name = name, elite = elite, distance = distance })
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.distance and b.distance and a.distance ~= b.distance then return a.distance < b.distance end
+    if (a.distance ~= nil) ~= (b.distance ~= nil) then return a.distance ~= nil end
+    return a.name < b.name
+  end)
+  return list
+end
+
 -- Takes one spawn point off the world map, or all of them without an index.
 function module:RemoveMapPin(index)
   local pinned = self.mapPins
@@ -1109,12 +1168,13 @@ end
 --   { kind = "header", key = ..., title = ..., names = { every mob in it }, open = bool }
 --   { kind = "mob", name = ..., note = ..., listed = already on the find list }
 -- With something typed that's the search results. With nothing typed it's sections,
--- closed to start with: Quests, with QuestieDB the rares in your zone (not inside
--- instances), History (the last mobs you put on the find list), mobs seen recently and,
--- with QuestieDB, the nearest services and profession trainers. Quests holds a section per quest, each open to start
--- with, so opening Quests shows every quest and its mobs. Rows inside Quests have
--- level = 1, to be drawn indented. `expanded` holds the sections you've opened or closed. A service's row also has
--- label = "Repair: <name>" to show and service = its key. Service headers have
+-- closed to start with: Quests, the rares on your minimap now (open to start with), with
+-- QuestieDB the rares in your zone (neither inside instances), History (the last mobs you
+-- put on the find list), mobs seen recently and, with QuestieDB, the nearest services and
+-- profession trainers. Quests holds a section per quest, each open to start with, so
+-- opening Quests shows every quest and its mobs. Rows inside Quests have level = 1, to be
+-- drawn indented. `expanded` holds the sections you've opened or closed. A service's row
+-- also has label = "Repair: <name>" to show and service = its key. Service headers have
 -- names = {}: there's no finding them all at once.
 function module:Browse(query, expanded, limit)
   local entries = {}
@@ -1146,15 +1206,23 @@ function module:Browse(query, expanded, limit)
   if #quests > 0 and header("quests", "Quests", {}, #quests, false) then
     for _, group in ipairs(quests) do section(group.key, group.title, group.mobs, true, 1) end
   end
-  local zoneRareList, zoneName = self:ZoneRares()
-  if zoneRareList and #zoneRareList > 0 then
+  local function rareMobs(list)
     local mobs = {}
-    for i, rare in ipairs(zoneRareList) do
+    for i, rare in ipairs(list) do
       local note = rare.elite and "elite" or "rare"
       if rare.distance then note = ("%s, %d yd"):format(note, rare.distance + 0.5) end
       mobs[i] = { name = rare.name, item = note }
     end
-    section("rares", zoneName and ("Rares in " .. zoneName) or "Rares in this zone", mobs, false)
+    return mobs
+  end
+  -- Live, and short, so open to start with.
+  local nearbyRares = self:NearbyRares()
+  if nearbyRares and #nearbyRares > 0 then
+    section("nearby", "Rares nearby now", rareMobs(nearbyRares), true)
+  end
+  local zoneRareList, zoneName = self:ZoneRares()
+  if zoneRareList and #zoneRareList > 0 then
+    section("rares", zoneName and ("Rares in " .. zoneName) or "Rares in this zone", rareMobs(zoneRareList), false)
   end
   local history = {}
   for i, name in ipairs(self.db.history) do history[i] = { name = name } end
@@ -1230,6 +1298,17 @@ end
 -- Setup
 ---------------------------------------------------------------------------
 
+-- Vignettes change often, a fight's worth at a time: redraw the page at most twice a second.
+local refreshQueued = false
+local function QueueRefresh()
+  if refreshQueued or not (ns.RefreshPage and C_Timer) then return end
+  refreshQueued = true
+  C_Timer.After(0.5, function()
+    refreshQueued = false
+    ns.Safe("finder page", ns.RefreshPage)
+  end)
+end
+
 module.events = {
   UPDATE_MOUSEOVER_UNIT = function(self) See(self, "mouseover") end,
   PLAYER_TARGET_CHANGED = function(self)
@@ -1252,8 +1331,10 @@ module.events = {
     self:Sync(false)
     if ns.RefreshPage then ns.RefreshPage() end -- in or out of an instance: the zone's rares
   end,
-  -- The finder page lists the rares in your zone.
+  -- The finder page lists the rares in your zone, and those on your minimap now.
   ZONE_CHANGED_NEW_AREA = function() if ns.RefreshPage then ns.RefreshPage() end end,
+  VIGNETTE_MINIMAP_UPDATED = function() QueueRefresh() end,
+  VIGNETTES_UPDATED = function() QueueRefresh() end,
   -- In instances and combat any of these can be a secret value, which Plain turns to nil.
   CHAT_MSG_ADDON = function(self, prefix, text, channel, sender)
     prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)

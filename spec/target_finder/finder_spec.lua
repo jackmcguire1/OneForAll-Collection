@@ -26,6 +26,9 @@ local function load(opts)
     secret = {}, -- stands in for a value the game withholds; issecretvalue knows it
     player = { n = 0, w = 0, continent = 0 }, -- nil where the game won't say
     instance = false,   -- IsInInstance's answer
+    -- Vignettes on the minimap, in order: { guid = ..., info = GetVignetteInfo's table,
+    -- at = { x, y } on map 1429 }. nil: a client without C_VignetteInfo.
+    vignettes = {},
     map = 1429,         -- C_Map.GetBestMapForUnit("player"); nil where the game won't say
     mapInfo = {         -- C_Map.GetMapInfo
       [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
@@ -117,6 +120,25 @@ local function load(opts)
         return game.map
       end,
       GetMapInfo = function(map) return game.mapInfo[map] end,
+    },
+    C_VignetteInfo = {
+      GetVignettes = function()
+        if game.vignettes == "error" then error("no vignettes") end
+        local guids = {}
+        for i, vignette in ipairs(game.vignettes) do guids[i] = vignette.guid end
+        return guids
+      end,
+      GetVignetteInfo = function(guid)
+        for _, vignette in ipairs(game.vignettes) do
+          if vignette.guid == guid then return vignette.info end
+        end
+      end,
+      GetVignettePosition = function(guid, map)
+        assert(map == 1429, "vignette asked for on map " .. tostring(map))
+        for _, vignette in ipairs(game.vignettes) do
+          if vignette.guid == guid and vignette.at then return { x = vignette.at[1], y = vignette.at[2] } end
+        end
+      end,
     },
     IsInInstance = function()
       if game.instance == "error" then error("no answer") end
@@ -865,6 +887,95 @@ describe("rares in your zone", function()
     for _, entry in ipairs(w.finder:Browse("", { rares = true }, 10)) do
       assert.are_not.equal("rares", entry.key)
     end
+  end)
+end)
+
+describe("rares on the minimap now", function()
+  local function vignette(guid, name, atlas, at, extra)
+    local info = { name = name, atlasName = atlas, objectGUID = "Creature-0-1-2-3-" .. guid, isDead = false }
+    for k, v in pairs(extra or {}) do info[k] = v end
+    return { guid = guid, info = info, at = at }
+  end
+
+  local function names(list)
+    local out = {}
+    for i, rare in ipairs(list) do
+      out[i] = rare.name .. (rare.elite and " (elite)" or "")
+        .. (rare.distance and (" %d"):format(rare.distance + 0.5) or "")
+    end
+    return out
+  end
+
+  -- You stand at map 1429's bottom right corner: x 0.9 is 100 yards west.
+  it("lists rare vignettes, nearest first, skipping treasures, events and the dead", function()
+    local w = load()
+    w.game.vignettes = {
+      vignette("a", "Gruff Swiftbite", "VignetteKillElite", { 1, 0.7 }),
+      vignette("b", "Mother Fang", "VignetteKill", { 0.9, 1 }),
+      vignette("c", "Battered Chest", "VignetteLoot", { 0.99, 1 }),
+      vignette("d", "Odd Event", "VignetteEvent", { 0.99, 1 }),
+      vignette("e", "Dead Rare", "VignetteKill", { 0.99, 1 }, { isDead = true }),
+      vignette("f", "Rare Object", "VignetteKill", { 0.99, 1 }, { objectGUID = "GameObject-0-1-2-3-f" }),
+      vignette("g", "Mother Fang", "VignetteKill", { 0.5, 1 }), -- listed once
+    }
+    assert.same({ "Mother Fang 100", "Gruff Swiftbite (elite) 300" }, names(w.finder:NearbyRares()))
+  end)
+
+  it("needs no QuestieDB, and lists without distances where the game won't say where you are", function()
+    local w = load()
+    w.game.player = nil
+    w.game.vignettes = { vignette("b", "Mother Fang", "VignetteKill", { 0.9, 1 }) }
+    assert.same({ "Mother Fang" }, names(w.finder:NearbyRares()))
+  end)
+
+  it("skips secret values and a vignette list it can't read", function()
+    local w = load()
+    w.game.vignettes = {
+      vignette("a", w.game.secret, "VignetteKill", { 0.9, 1 }),
+      vignette("b", "Mother Fang", w.game.secret, { 0.9, 1 }),
+      vignette("c", "Gruff Swiftbite", "VignetteKill", { w.game.secret, 1 }),
+    }
+    assert.same({ "Gruff Swiftbite" }, names(w.finder:NearbyRares()))
+    w.game.vignettes = "error"
+    assert.same({}, w.finder:NearbyRares())
+  end)
+
+  it("lists nothing inside an instance", function()
+    local w = load()
+    w.game.instance = true
+    w.game.vignettes = "error" -- not even asked
+    assert.same({ nil, "instance" }, { w.finder:NearbyRares() })
+  end)
+
+  it("lists nothing on a client without vignettes", function()
+    local w = load()
+    w.env.C_VignetteInfo = nil
+    assert.same({ nil, "none" }, { w.finder:NearbyRares() })
+  end)
+
+  it("is a section of the window's list under Quests, open to start with", function()
+    local w = load()
+    w.game.vignettes = { vignette("b", "Mother Fang", "VignetteKill", { 0.9, 1 }) }
+    local entries = w.finder:Browse("", {}, 10)
+    assert.same({ kind = "header", key = "nearby", title = "Rares nearby now", names = { "Mother Fang" },
+      count = 1, open = true, level = 0 }, entries[1])
+    assert.equal("rare, 100 yd", entries[2].note)
+    -- With quests in the log, Quests stays on top.
+    w.game.quests = { { { type = "monster", text = "Black Ooze slain: 3/10" } } }
+    w:Fire("QUEST_LOG_UPDATE")
+    entries = w.finder:Browse("", {}, 10)
+    assert.equal("quests", entries[1].key)
+    assert.equal("nearby", entries[2].key)
+  end)
+
+  it("redraws the page when the minimap's vignettes change, at most twice a second", function()
+    local w = load()
+    local drawn = 0
+    w.ns.RefreshPage = function() drawn = drawn + 1 end
+    w:Fire("VIGNETTE_MINIMAP_UPDATED", "a", true)
+    w:Fire("VIGNETTES_UPDATED")
+    assert.equal(1, w:RunTimers())
+    assert.equal(1, drawn)
   end)
 end)
 
