@@ -30,6 +30,16 @@ API.md's rules that shape the code:
 - **Don't anchor to OneForAll's frames.** The glasses are placed by screen position and follow the page while it's open.
 - **Settings stay in our own SavedVariables** (`OneForAllTargetFinderDB`); the rows only `get` and `set` them.
 
+## Pinging the mob found
+
+`ping` (on by default) adds `/ping [@target,exists,nodead] Ping` to both macros, after the marker. `Ping` is what players already use in their own macros: it's no ping type the game knows, so the game picks one for the mob, as it does for the ping key. The line costs 35 of the macro's 255 characters, so with it on the main macro holds one fewer long name. The game rate limits pings, so:
+
+- the condition means a miss never pings;
+- when the target changes to a mob on the list, or the one a magnifying glass last went for, `Pinged` takes the line out of both macros for 5 seconds, or until `C_Ping.GetCooldownInfo` says the game's cooldown ends (at most 30). Pressing the macro again on the same mob then targets and marks it without pinging;
+- in combat the macro can't change, so nothing is taken out and the game's own limit applies. A wait that ends in combat puts the line back on `PLAYER_REGEN_ENABLED`.
+
+The edit waits a frame after the target changes, so it never lands while the macro is running. Untested in game: whether Forever's `/ping` takes `@target`, whether `C_Ping.GetCooldownInfo` exists there and what clock its `endTimeMs` uses (read as `GetTime()` in ms, and ignored if missing or failing).
+
 ## Differences from CrazyJackUtils
 
 - The macros are `OFAFind` and `OFAFindOne`, not `FUFind` and `FUFindOne`, so both addons can be installed.

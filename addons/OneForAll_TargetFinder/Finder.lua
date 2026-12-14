@@ -11,6 +11,8 @@ local EMPTY_MACRO = "/tf" -- with nothing to find, the macro opens the window in
 local SEEN_LIMIT = 300
 local HISTORY_LIMIT = 10
 local DATABASE_BATCH = 500 -- names read per frame while loading QuestieDB's NPC list
+local PING_GAP = 5         -- seconds the macro leaves out its ping after pinging a mob
+local PING_GAP_MAX = 30    -- the longest it waits on the game's own ping cooldown
 
 local module = ns.feature
 module.defaults = {
@@ -21,6 +23,7 @@ module.defaults = {
   allowDead = false, -- also target corpses
   unmarkTagged = true, -- take the marker back off a mob found that another player has tagged
   marker = 1,        -- raid marker put on the mob found, 0 for none
+  ping = true,       -- ping the mob found (the game's /ping, which it rate limits)
   showButton = true, -- the floating button
   keepButton = true, -- keep it on screen while there's nothing to find
   tooltip = true,    -- say so on the tooltip of a mob that's on the list
@@ -133,22 +136,40 @@ function module:MarkLines()
   return ("/tm %s 0\n/tm %s %d"):format(condition, condition, db.marker)
 end
 
+-- The macro line that pings the target, or nil. The game limits how often you can ping, so
+-- it only pings a mob it found, and is left out for a while after a ping (see Pinged).
+-- "Ping" is no ping type the game knows, so it picks one for the mob, as from the ping key.
+function module:PingLine()
+  local db = self.db
+  if not db.ping or self.pingResting then return nil end
+  return db.allowDead and "/ping [@target,exists] Ping" or "/ping [@target,exists,nodead] Ping"
+end
+
+-- What the macro does once it has a target: mark it, ping it. nil if neither.
+function module:TailText()
+  local tail = {}
+  tail[#tail + 1] = self:MarkLines()
+  tail[#tail + 1] = self:PingLine()
+  if #tail == 0 then return nil end
+  return table.concat(tail, "\n")
+end
+
 -- The macro body, and how many of the targets fit in it.
 function module:MacroText()
   local db = self.db
-  local mark = self:MarkLines()
+  local tail = self:TailText()
   -- Clearing first means a miss leaves you with no target, not the old one marked.
   local lines, used = { "/cleartarget" }, 0
   for i, name in ipairs(db.targets) do
     local added = { "/targetexact " .. (i > 1 and "[noexists] " or "") .. name }
     if not db.allowDead then added[2] = "/cleartarget [dead]" end
-    local length = #table.concat(lines, "\n") + 1 + #table.concat(added, "\n") + (mark and #mark + 1 or 0)
+    local length = #table.concat(lines, "\n") + 1 + #table.concat(added, "\n") + (tail and #tail + 1 or 0)
     if length > MACRO_LIMIT then break end
     for _, line in ipairs(added) do table.insert(lines, line) end
     used = i
   end
   if used == 0 then return EMPTY_MACRO, 0 end
-  if mark then table.insert(lines, mark) end
+  if tail then table.insert(lines, tail) end
   return table.concat(lines, "\n"), used
 end
 
@@ -157,9 +178,33 @@ function module:MacroTextFor(name)
   local db = self.db
   local lines = { "/cleartarget", "/targetexact " .. name }
   if not db.allowDead then table.insert(lines, "/cleartarget [dead]") end
-  local mark = self:MarkLines()
-  if mark then table.insert(lines, mark) end
+  local tail = self:TailText()
+  if tail then table.insert(lines, tail) end
   return table.concat(lines, "\n")
+end
+
+-- How long until the game lets you ping again, in seconds; 0 if it won't say.
+local function PingCooldown()
+  if not (C_Ping and C_Ping.GetCooldownInfo and GetTime) then return 0 end
+  local ok, info = pcall(C_Ping.GetCooldownInfo)
+  if not ok or type(info) ~= "table" then return 0 end
+  local ends = Plain(info.endTimeMs)
+  if type(ends) ~= "number" then return 0 end
+  return math.max(0, math.min(PING_GAP_MAX, ends / 1000 - GetTime()))
+end
+
+-- The macro has just found a mob, so it pinged it if pings are on. Pressing it again on
+-- the same mob, as people do, would only ping it again and run into the game's limit, so
+-- the ping comes out of both macros for PING_GAP seconds, or until the game's cooldown
+-- ends. Macros can't change in combat, so there the game's own limit is all there is.
+function module:Pinged()
+  if not self.db.ping or self.pingResting or not C_Timer or InCombatLockdown() then return end
+  self.pingResting = true
+  self:Sync(false)
+  C_Timer.After(math.max(PING_GAP, PingCooldown()), function()
+    self.pingResting = nil
+    self:Sync(false) -- in combat, left for PLAYER_REGEN_ENABLED
+  end)
 end
 
 -- Writes the second macro, which targets just `name`. A magnifying glass calls this as
@@ -167,6 +212,7 @@ end
 -- Made the first time it's needed. Returns false if it couldn't be written.
 function module:Solo(name)
   if InCombatLockdown() then return false end
+  self.soloName = name
   local text = self:MacroTextFor(name)
   local index = GetMacroIndexByName(SOLO_MACRO_NAME)
   if index and index > 0 then
@@ -1294,6 +1340,16 @@ function module:CheckTagged()
   return true
 end
 
+-- Called as the target changes: whether the macro, or a magnifying glass, found it.
+function module:CheckPinged()
+  if not self.db.ping then return end
+  local name = Plain(UnitName("target"))
+  if type(name) ~= "string" then return end
+  if name ~= self.soloName and not IndexOf(self.db.targets, name) then return end
+  -- After this frame: the macro may still be running, and it's the macro we'd edit.
+  C_Timer.After(0, function() ns.Safe("finder ping", function() self:Pinged() end) end)
+end
+
 ---------------------------------------------------------------------------
 -- Setup
 ---------------------------------------------------------------------------
@@ -1314,6 +1370,7 @@ module.events = {
   PLAYER_TARGET_CHANGED = function(self)
     See(self, "target")
     self:CheckTagged()
+    if C_Timer then self:CheckPinged() end
     if self.UpdateUI then self.UpdateUI() end
   end,
   -- Someone tagging the mob you already have targeted arrives as this.

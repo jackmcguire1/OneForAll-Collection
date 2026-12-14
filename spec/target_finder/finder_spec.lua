@@ -12,6 +12,7 @@ local function load(opts)
     now = 1000,
     loggedIn = true,
     timers = {},
+    delays = {},        -- C_Timer.After's delay for each timer
     npcs = opts.npcs,   -- [id] = name: the QuestieDB addon's NPCs; nil if it isn't installed
     questDb = opts.questDb or {}, -- [questID] = QuestieDB objectives
     items = opts.items or {},     -- [itemID] = { name = ..., drops = { npc ids } }
@@ -85,7 +86,16 @@ local function load(opts)
     SetRaidTarget = function(unit, index) game.units[unit].marker = index > 0 and index or nil end,
     UnitIsPlayer = function(unit) return game.units[unit].player or false end,
     UnitPlayerControlled = function(unit) return game.units[unit].controlled or false end,
-    C_Timer = { After = function(_, fn) table.insert(game.timers, fn) end },
+    C_Timer = { After = function(delay, fn)
+      table.insert(game.timers, fn)
+      table.insert(game.delays, delay)
+    end },
+    GetTime = function() return game.now end,
+    -- nil: a client without the ping system's cooldown. Else when it ends, in GetTime ms.
+    C_Ping = opts.pingCooldownEnds and { GetCooldownInfo = function()
+      if opts.pingCooldownEnds == "error" then error("no cooldown") end
+      return { startTimeMs = 0, endTimeMs = opts.pingCooldownEnds }
+    end } or nil,
     NpcDB = game.npcs and {
       GetAllIds = function()
         local ids = {}
@@ -180,10 +190,17 @@ local function load(opts)
   function w:RunTimers()
     local ran = 0
     while game.timers[1] do
+      table.remove(game.delays, 1)
       table.remove(game.timers, 1)()
       ran = ran + 1
     end
     return ran
+  end
+  -- Runs the oldest timer, returning its delay.
+  function w:RunTimer()
+    local delay = table.remove(game.delays, 1)
+    table.remove(game.timers, 1)()
+    return delay
   end
   function w:Names(query, limit)
     local names = {}
@@ -198,14 +215,15 @@ end
 local function lines(...) return table.concat({ ... }, "\n") end
 
 describe("the macro", function()
-  it("targets a live mob and marks it", function()
+  it("targets a live mob, marks it and pings it", function()
     local w = load()
     w:Tf("Black Ooze")
     assert.equal(lines(
       "/cleartarget",
       "/targetexact Black Ooze",
       "/cleartarget [dead]",
-      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1"), w:Macro())
+      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1",
+      "/ping [@target,exists,nodead] Ping"), w:Macro())
     assert.equal("OFAFind", w.game.macros[1].name)
   end)
 
@@ -219,7 +237,8 @@ describe("the macro", function()
       "/cleartarget [dead]",
       "/targetexact [noexists] Green Ooze",
       "/cleartarget [dead]",
-      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1"), w:Macro())
+      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1",
+      "/ping [@target,exists,nodead] Ping"), w:Macro())
   end)
 
   it("can include dead mobs", function()
@@ -230,7 +249,8 @@ describe("the macro", function()
       "/cleartarget",
       "/targetexact Black Ooze",
       "/targetexact [noexists] Green Ooze",
-      "/tm [exists] 0", "/tm [exists] 1"), w:Macro())
+      "/tm [exists] 0", "/tm [exists] 1",
+      "/ping [@target,exists] Ping"), w:Macro())
   end)
 
   it("uses the chosen marker, or none", function()
@@ -245,9 +265,9 @@ describe("the macro", function()
   it("can be written for one mob on its own", function()
     local w = load({ finder = { targets = { "Black Ooze", "Green Ooze" } } })
     assert.equal(lines("/cleartarget", "/targetexact Green Ooze", "/cleartarget [dead]",
-      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1"),
+      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1", "/ping [@target,exists,nodead] Ping"),
       w.finder:MacroTextFor("Green Ooze"))
-    w.db.allowDead, w.db.marker = true, 0
+    w.db.allowDead, w.db.marker, w.db.ping = true, 0, false
     assert.equal(lines("/cleartarget", "/targetexact Green Ooze"), w.finder:MacroTextFor("Green Ooze"))
   end)
 
@@ -317,10 +337,10 @@ describe("the macro", function()
     w.finder:SetTargets(names)
     local text, used = w.finder:MacroText()
     assert.is_true(#text <= 255)
-    assert.is_true(used >= 3 and used < 8)
+    assert.is_true(used >= 2 and used < 8)
     assert.matches("Mob Name " .. used, text, 1, true)
     assert.is_nil(text:find("Mob Name " .. used + 1, 1, true))
-    assert.matches("/tm %[exists,nodead%] 0\n/tm %[exists,nodead%] 1$", text)
+    assert.matches("/tm %[exists,nodead%] 0\n/tm %[exists,nodead%] 1\n/ping %[@target,exists,nodead%] Ping$", text)
     assert.equal(8, #w.finder.db.targets)
   end)
 
@@ -351,6 +371,147 @@ describe("the macro", function()
     w:Tf("Black Ooze")
     assert.matches("couldn't create the OFAFind macro", w.printed[1], 1, true)
     assert.same({ "Black Ooze" }, w.finder.db.targets)
+  end)
+end)
+
+describe("pinging the mob found", function()
+  local PING = "/ping [@target,exists,nodead] Ping"
+
+  it("is on for a new player", function()
+    local w = load()
+    assert.is_true(w.db.ping)
+  end)
+
+  it("is on unless turned off, and comes after the marker", function()
+    local w = load({ finder = { ping = false } })
+    w:Tf("Black Ooze")
+    assert.is_nil(w:Macro():find("/ping", 1, true))
+    w.db.ping = true
+    w.finder:Changed()
+    assert.equal(lines(
+      "/cleartarget",
+      "/targetexact Black Ooze",
+      "/cleartarget [dead]",
+      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1",
+      PING), w:Macro())
+    assert.equal(lines("/cleartarget", "/targetexact Black Ooze", "/cleartarget [dead]",
+      "/tm [exists,nodead] 0", "/tm [exists,nodead] 1", PING), w.finder:MacroTextFor("Black Ooze"))
+  end)
+
+  it("pings corpses when dead mobs are included, and works with no marker", function()
+    local w = load({ finder = { ping = true, allowDead = true, marker = 0 } })
+    w:Tf("Black Ooze")
+    assert.equal(lines("/cleartarget", "/targetexact Black Ooze", "/ping [@target,exists] Ping"), w:Macro())
+  end)
+
+  it("leaves room for the ping in the macro's 255 characters", function()
+    local w = load({ finder = { ping = true } })
+    local names = {}
+    for i = 1, 20 do names[i] = "Mob Number " .. i end
+    w.finder:SetTargets(names)
+    local text, used = w.finder:MacroText()
+    assert.is_true(#text <= 255)
+    assert.is_true(used > 0 and used < 20)
+    assert.equal(PING, text:match("[^\n]+$"))
+  end)
+
+  it("leaves the ping out for a few seconds after finding a mob from the list", function()
+    local w = load({ finder = { ping = true } })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    assert.matches(PING, w:Macro(), 1, true) -- not while the macro may still be running
+    assert.equal(0, w:RunTimer())
+    assert.is_nil(w:Macro():find("/ping", 1, true))
+    -- Pressing it again on the same mob, now without the ping, doesn't start another wait.
+    local rest = table.remove(w.game.timers, 1)
+    assert.equal(5, table.remove(w.game.delays, 1))
+    w:Fire("PLAYER_TARGET_CHANGED")
+    assert.equal(0, w:RunTimer())
+    assert.equal(0, #w.game.timers)
+    rest()
+    assert.matches(PING, w:Macro(), 1, true)
+  end)
+
+  it("waits for the game's ping cooldown when it's longer, up to 30 seconds", function()
+    local w = load({ finder = { ping = true }, pingCooldownEnds = 1012 * 1000 })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    assert.equal(12, w:RunTimer())
+
+    w = load({ finder = { ping = true }, pingCooldownEnds = 5000 * 1000 })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    assert.equal(30, w:RunTimer())
+
+    w = load({ finder = { ping = true }, pingCooldownEnds = "error" })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    assert.equal(5, w:RunTimer())
+  end)
+
+  it("counts the mob a magnifying glass found, even off the list", function()
+    local w = load({ finder = { ping = true } })
+    assert.is_true(w.finder:Solo("Hogger"))
+    assert.matches(PING, w.game.macros[1].body, 1, true)
+    w.game.units.target = { name = "Hogger" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    assert.is_true(w.finder:Solo("Hogger"))
+    assert.is_nil(w.game.macros[1].body:find("/ping", 1, true))
+  end)
+
+  it("ignores other targets, and pings turned off", function()
+    local w = load({ finder = { ping = true } })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Rat" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    assert.equal(0, #w.game.timers)
+    w.game.units.target = { name = w.game.secret }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    assert.equal(0, #w.game.timers)
+    w.db.ping = false
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    assert.equal(0, #w.game.timers)
+  end)
+
+  it("keeps pinging in combat, where the macro can't change", function()
+    local w = load({ finder = { ping = true } })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.combat = true
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    assert.equal(0, #w.game.timers)
+    assert.matches(PING, w:Macro(), 1, true)
+  end)
+
+  it("puts the ping back once combat ends if the wait ran out during it", function()
+    local w = load({ finder = { ping = true } })
+    w:Tf("Black Ooze")
+    w.game.timers, w.game.delays = {}, {}
+    w.game.units.target = { name = "Black Ooze" }
+    w:Fire("PLAYER_TARGET_CHANGED")
+    w:RunTimer()
+    w.game.combat = true
+    w:RunTimer()
+    assert.is_nil(w:Macro():find("/ping", 1, true))
+    w.game.combat = false
+    w:Fire("PLAYER_REGEN_ENABLED")
+    assert.matches(PING, w:Macro(), 1, true)
   end)
 end)
 

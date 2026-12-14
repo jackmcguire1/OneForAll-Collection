@@ -171,6 +171,18 @@ describe("with OneForAll", function()
       assert.matches("/tm %[exists,nodead%] 8", w.finder:MacroText())
     end)
 
+    it("turns pinging off and on, rewriting the macro", function()
+      local w = load()
+      w:Tf("Kobold")
+      local row = w:Row("Ping the mob found")
+      assert.is_true(row.get())
+      row.set(false)
+      assert.is_false(w.db.ping)
+      assert.is_nil(w.finder:MacroText():find("/ping", 1, true))
+      row.set(true)
+      assert.matches("/ping [@target,exists,nodead] Ping", w.finder:MacroText(), 1, true)
+    end)
+
     it("offers every marker", function()
       local values = load():Row("Mark the mob with").values
       assert.equal(9, #values)

@@ -14,6 +14,7 @@ Target Finder keeps a targeting macro up to date for you, so you never edit one 
 - **History and recently seen mobs.** The last ten mobs you looked for, and the mobs you've hovered or targeted, are a click away.
 - **Set it from the mob in front of you.** Target a mob and click **Find** on the target frame, pick **Find this mob** from its right-click menu, or hover a mob and press a key you've bound.
 - **Several mobs at once.** The macro tries each in turn. Use the arrows to change the order, or the magnifying glass beside a mob to go for just that one.
+- **Pings it for you.** The macro pings the mob it finds with the game's own ping, so you and your group can see where it is. It only pings a mob it found, and not again for a few seconds, to stay inside the game's limit on pings. Turn off **Ping the mob found** if you'd rather it didn't.
 - **Skips corpses, and unmarks tagged mobs.** Dead mobs are ignored unless you ask for them, and a mob someone else has tagged loses its marker.
 - **A button if you'd rather click.** A floating button targets with a click, opens the page with a right-click and finds a service with a shift-click. Shift-drag to move it. Lost it? **Show the button** in Target Finder settings, or `/tf button`, brings it back to the middle of your screen.
 - **Find the nearest vendor, repairer or trainer.** Shift-click the floating button and pick a service, a kind of vendor or a profession trainer. Target Finder tells you how far away it is and which way. Needs QuestieDB.

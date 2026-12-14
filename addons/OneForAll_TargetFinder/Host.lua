@@ -84,6 +84,10 @@ function ns.SettingsRows()
       tooltip = "The floating target button does the same, if you'd rather click.",
       text = "Pick up macro", enabled = Active, indent = true,
       onClick = function() module:PickUpMacro() end },
+    Toggle("ping", "Ping the mob found", "The macro pings the mob it finds, so you and your group can see where it is.",
+      "Uses the game's ping, which limits how often you can ping. To stay under the limit it only pings a mob "
+        .. "it found, and not again for 5 seconds; in combat the macro can't change, so every press pings.",
+      Changed, live),
     Toggle("allowDead", "Include dead mobs", "The macro targets corpses too, for skinning or looting.",
       nil, Changed, live),
     Toggle("unmarkTagged", "Unmark mobs tagged by another player",
